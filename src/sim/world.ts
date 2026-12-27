@@ -42,6 +42,8 @@ export interface World {
   run?: { from: number; top: number; gain: number };
   /** Where a fall runs backwards, up to where you were before it: once you are that far down, or have come down on that. */
   rewind?: { below: number; on?: Stuff };
+  /** Where +x never ends: whoever comes to the end of that stretch is back at its beginning. Everything within sight of the two has to be the same. */
+  forever?: { from: number; length: number };
   solids: readonly Box[];
   doorways: readonly Doorway[];
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OPENING } from '../sim/door';
 import type { Box, Vec } from '../sim/world';
 import { box, shaken } from '../sim/world';
+import { lots, tower } from '../sim/neon';
 import { NOISE } from './air';
 import type { Warp } from './boxes';
 import { Triangles } from './boxes';
@@ -28,27 +29,21 @@ export function blocks(boxes: readonly Box[]): THREE.BufferGeometry {
   return to.geometry();
 }
 
-/** The rest of the city that never sleeps, further off than anybody gets. */
+/** The rest of the city that never sleeps, row behind row along the road, higher the further off. */
 export function skyline(): Box[] {
-  const all: Box[] = [];
-  for (const [ring, [far, count]] of ([[215, 22], [290, 30], [390, 38], [520, 46]] as const).entries()) {
-    for (let i = 0; i < count; i++) {
-      const round = ((i + 0.6 * shaken(ring, i, 11)) / count) * 2 * Math.PI;
-      const off = far * between(0.9, 1.1, shaken(ring, i, 12));
-      const [x, z] = [95 + Math.cos(round) * off, 42 + Math.sin(round) * off];
-      const [w, d] = [between(9, 17, shaken(ring, i, 13)) * (1 + ring * 0.25), between(9, 17, shaken(ring, i, 14)) * (1 + ring * 0.25)];
-      // Low where the tower of light stands.
-      const inTheWay = x > 95 && Math.abs(z) < 0.16 * x + 20;
-      const high = inTheWay ? between(-24, 4, shaken(ring, i, 15)) : between(-10, 60 + 32 * ring, shaken(ring, i, 15) ** 1.6);
-      all.push(box('tower', [x - w, -90, z - d], [x + w, high, z + d]));
-      if (!inTheWay) all.push(box('tower', [x - w * 0.6, high, z - d * 0.6], [x + w * 0.5, high + between(8, 30, shaken(ring, i, 16)), z + d * 0.6]));
-    }
-  }
-  return all;
+  const [ROWS, DEEP] = [7, 21];
+  return lots().flatMap(({ x, n }) =>
+    [-1, 1].flatMap((side) =>
+      Array.from({ length: ROWS }, (_, row) => {
+        const [z0, z1] = [side * (28 + row * DEEP), side * (28 + row * DEEP + between(11, 17, shaken(n, side, row, 13)))].sort((p, q) => p - q) as [number, number];
+        return tower([x, z0, x + between(10, 14.5, shaken(n, side, row, 14)), z1], between(-10, 45 + 14 * row, shaken(n, side, row, 15) ** 1.6), n, side, row);
+      }).flat(),
+    ),
+  );
 }
 
 /** Higher than a pad throws anyone, in metres. */
-const BEYOND = 10;
+const BEYOND = 17;
 
 /**
  * Lines of light round some of the roofs that nobody gets onto: on the others it would look as if they held you. They
@@ -57,8 +52,9 @@ const BEYOND = 10;
 export function outlines(boxes: readonly Box[]): THREE.BufferGeometry {
   const to = new Triangles();
   for (const { min: a, max: b } of boxes) {
-    if (b[1] < BEYOND || shaken(a[0], a[2], b[1]) < 0.45) continue;
-    const t = 0.09 + 0.0011 * Math.hypot((a[0] + b[0]) / 2 - 95, (a[2] + b[2]) / 2 - 42);
+    // Not told by x, or it would be others after a round.
+    if (b[1] < BEYOND || shaken(a[2], b[2], b[1]) < 0.45) continue;
+    const t = 0.13 + 0.0014 * Math.abs(a[2] + b[2]);
     const [low, high] = [b[1] - t, b[1] + t];
     for (const x of [a[0], b[0]]) block(to, { min: [x - t, low, a[2] - t], max: [x + t, high, b[2] + t] });
     for (const z of [a[2], b[2]]) block(to, { min: [a[0] + t, low, z - t], max: [b[0] - t, high, z + t] });
@@ -66,19 +62,22 @@ export function outlines(boxes: readonly Box[]): THREE.BufferGeometry {
   return to.geometry();
 }
 
-/** The tower of light that the first road leads to. It stands in the sky, so nobody gets nearer. */
+/** The tower of light that the road leads to. It stands in the sky, so nobody gets nearer. */
 export function beacon(): THREE.Mesh {
   const to = new Triangles();
-  for (const [half, from, high] of [[46, -140, 40], [34, 40, 95], [25, 95, 145], [16, 145, 185], [8, 185, 215]] as const) block(to, { min: [700 - half, from, -half], max: [700 + half, high, half] });
+  for (const [half, from, high] of [[46, -70, 15], [46, 15, 40], [34, 40, 95], [25, 95, 145], [16, 145, 185], [8, 185, 215]] as const) block(to, { min: [700 - half, from, -half], max: [700 + half, high, half] });
   const geometry = to.geometry();
   const at = geometry.getAttribute('position');
-  const colours = new Float32Array(at.count * 3);
-  // It comes out of the haze.
-  for (let i = 0; i < at.count; i++) new THREE.Color(0.16, 0.022, 0.16).lerp(new THREE.Color(1.9, 0.85, 1.5), Math.min(1, Math.max(0, (at.getY(i) + 20) / 170))).toArray(colours, i * 3);
-  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
-  // After the sky, which knows nothing of how far off things are.
-  mesh.renderOrder = 2;
+  const colours = new Float32Array(at.count * 4);
+  // It comes out of the haze, where that is seen under the roads as well.
+  for (let i = 0; i < at.count; i++) {
+    new THREE.Color(0.16, 0.022, 0.16).lerp(new THREE.Color(1.9, 0.85, 1.5), Math.min(1, Math.max(0, (at.getY(i) + 20) / 170))).toArray(colours, i * 4);
+    colours[i * 4 + 3] = Math.min(1, (at.getY(i) + 70) / 85);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 4));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true }));
+  // After the sky, which knows nothing of how far off things are, and before all else that lets something through.
+  mesh.renderOrder = -1;
   return mesh;
 }
 

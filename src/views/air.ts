@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIGHT } from '../sim/neon';
 import type { World } from '../sim/world';
 
 type Name = World['name'];
@@ -9,7 +10,7 @@ export const LIGHTS: Record<Name, { towards: THREE.Vector3; colour: THREE.Color;
   plaza: { towards: new THREE.Vector3(-0.78, 0.56, 0.6).normalize(), colour: new THREE.Color(1, 0.76, 0.5), strength: 3.6, through: 1 },
   // Ahead and a little to the left of whoever steps out of the door.
   low: { towards: new THREE.Vector3(1, 0.32, -0.27).normalize(), colour: new THREE.Color(0.5, 0.68, 1), strength: 3, through: 0.4 },
-  // Straight ahead, at the end of the first road.
+  // Straight ahead, where the road leads.
   neon: { towards: new THREE.Vector3(1, 0.27, 0).normalize(), colour: new THREE.Color(1, 0.1, 0.5), strength: 1.6, through: 4 },
 };
 
@@ -41,9 +42,10 @@ float fbm(vec3 p) {
 
 /**
  * What far away things fade into. `air` is its colour in a direction, and the sky has the same one at the horizon, so
- * that nothing shows where the one ends and the other begins. It is thicker further down.
+ * that nothing shows where the one ends and the other begins. It is thicker further down. `gone` is from where on only
+ * its colour is left.
  */
-const fades: Record<Name, { colour: string; everywhere: number; below: number; level: number; rise: number }> = {
+const fades: Record<Name, { colour: string; everywhere: number; below: number; level: number; rise: number; gone?: number }> = {
   plaza: {
     colour: `mix(vec3(0.42, 0.58, 0.80), vec3(1.05, 0.70, 0.44), pow(max(0.0, dot(flat_, normalize(${glsl(LIGHTS.plaza.towards)} * vec3(1, 0, 1)))), 3.0))`,
     everywhere: 0.0016,
@@ -65,13 +67,14 @@ const fades: Record<Name, { colour: string; everywhere: number; below: number; l
     below: 0.05,
     level: -27,
     rise: 7,
+    gone: SIGHT,
   },
 };
 
 const number = (n: number): string => n.toFixed(5);
 
 export function air(of: Name): string {
-  const { colour, everywhere, below, level, rise } = fades[of];
+  const { colour, everywhere, below, level, rise, gone } = fades[of];
   return /* glsl */ `
 vec3 air(vec3 dir) {
   vec3 flat_ = normalize(vec3(dir.x, 0.0, dir.z) + 1e-5);
@@ -83,7 +86,8 @@ vec3 faded(vec3 colour, vec3 point) {
   float a = (cameraPosition.y - ${number(level)}) / ${number(rise)};
   float b = (point.y - ${number(level)}) / ${number(rise)};
   float thick = abs(b - a) < 0.001 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
-  return mix(air(way / far), colour, exp(-far * (${number(everywhere)} + ${number(below)} * thick)));
+  float left = exp(-far * (${number(everywhere)} + ${number(below)} * thick))${gone ? ` * (1.0 - smoothstep(${number(gone * 0.5)}, ${number(gone)}, far))` : ''};
+  return mix(air(way / far), colour, left);
 }`;
 }
 

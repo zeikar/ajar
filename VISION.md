@@ -26,7 +26,7 @@ There is nothing to win.
 First person, keyboard and mouse, one page. A plaza and two doors:
 
 - **The low world.** Night, islands of rock, a sixth of the gravity. A jump you know from the plaza carries you across a gap.
-- **The neon run.** A city at night, and roads of black glass between its towers. Jumps go high over your head, and whoever keeps running gets faster and faster, and jumps the further for it. Lit plates throw you from roof to roof, and a fall runs backwards.
+- **The neon run.** A city at night, and a road of black glass that goes straight on between its towers and never ends. Whoever keeps running gets faster and faster, and jumps the further for it, high over the gaps. Lit plates throw you further still, and a fall runs backwards.
 
 One changes what you weigh and the other how fast you are, so both are felt in the first step, before anything is explained.
 
@@ -88,7 +88,7 @@ Each has two users from the first version, both useful in themselves: Three.js a
 Stylised realism: light, reflections and materials as in life, shapes simpler and bolder than life. It should look like a place you could be in, and not like one you have been to.
 
 - **The plaza is a bright morning in a city of the future.** Pale stone, gold, water and trees, with towers all round. A door stands on it on its own, with no wall to either side, so that what is in the opening can't be behind it.
-- **Every world has a light of its own.** The low world has a blue moon, the neon run a tower of pink light at the end of its first road. You know a door by the light that falls out of it, and that light is the real one from the other side.
+- **Every world has a light of its own.** The low world has a blue moon, the neon run a tower of pink light that its road leads to. You know a door by the light that falls out of it, and that light is the real one from the other side.
 - **You have a body.** Steps are heard, landings are felt, and with less weight a walk becomes a lope.
 - **You hear a world before you are in it.** On the sill both are as loud as each other.
 

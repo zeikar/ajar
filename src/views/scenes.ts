@@ -165,7 +165,7 @@ export class WorldScene {
 
   private look(of: Look): THREE.Material {
     let look = this.looks.get(of);
-    if (!look) this.looks.set(of, (look = surface(of, this.world.name, this.setting)));
+    if (!look) this.looks.set(of, (look = surface(of, this.world, this.setting)));
     return look;
   }
 

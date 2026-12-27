@@ -13,17 +13,17 @@ const WALK = 3.6;
 export const JUMP = 3;
 /** Feet push off with what weight gives them, so with less gravity it takes longer to get going and to stop. */
 const GRIP = 3;
-/** The same for feet that are faster than they can run here: they only slide. */
+/** The same for feet that are faster than they can run here: they only slide, but the faster, the more it slows them down. */
 const SLIDE = 0.8;
 /** Metres per second squared that a body can steer with in the air. */
 const AIR = 3;
 /** How high above a pad it still gets hold of a body, in metres: higher than any jump there, so that nobody misses it for joy. */
-const REACH = 2.6;
+const REACH = 3;
 /**
- * In steps. `runUp` is how long before a fall it leads back to, so that there is a run-up for the next try. For the last
- * `slow` of them it goes back no faster than it came.
+ * In steps. `runUp` is how long before a fall it leads back to, so that there is a run-up for the next try, also for
+ * whoever falls again and again, each time a little slower. For the last `slow` of them it goes back no faster than it came.
  */
-const REWIND = { runUp: 0.7 / DT, slow: 0.5 / DT };
+const REWIND = { runUp: 2 / DT, slow: 0.5 / DT };
 const STEEPEST = Math.PI / 2 - 0.02;
 /** Closer than this counts as touching, not as being inside. */
 const SKIN = 1e-4;
@@ -94,6 +94,8 @@ export class Sim {
   rewinding = false;
   /** Whether a pad has hold of it. */
   thrown = false;
+  /** The way out of the wall that it ran into in the last step, if any. */
+  private wall: readonly [number, number] | null = null;
 
   constructor(
     readonly worlds: readonly World[],
@@ -157,6 +159,7 @@ export class Sim {
     this.moveUpOrDown();
     this.throw();
     this.remember();
+    this.goRound();
   }
 
   /** Between two steps, as for `eye`, the seconds since the start. */
@@ -183,14 +186,22 @@ export class Sim {
     // In the air nothing slows a body down but its own steering.
     if (!on && far === 0) return;
     const { from, top, gain } = world.run ?? { from: WALK, top: WALK, gain: 0 };
-    const way = turn([walk.right / Math.max(1, far), 0, -walk.ahead / Math.max(1, far)], yaw);
+    let way = turn([walk.right / Math.max(1, far), 0, -walk.ahead / Math.max(1, far)], yaw);
+    if (world.run && on && this.wall) {
+      // Whoever runs into a wall or a rail at a slant runs on along it, or it would take the speed it took so long to get.
+      const [ox, oz] = this.wall;
+      const along = way[2] * ox - way[0] * oz;
+      const much = Math.min(1, far);
+      if (way[0] * ox + way[2] * oz < 0 && Math.abs(along) > 0.7 * much) way = [-oz * Math.sign(along) * much, 0, ox * Math.sign(along) * much];
+    }
     /** How fast it is going the way it wants to go. */
     const going = far && (v[0] * way[0] + v[2] * way[2]) / Math.min(1, far);
     const pace = on ? Math.min(top, Math.max(from, going + gain * DT)) : Math.max(from, going);
     const [dx, dz] = [way[0] * pace - v[0], way[2] * pace - v[2]];
     const off = Math.hypot(dx, dz);
     // A little over the top is only rounding.
-    const hold = Math.hypot(v[0], v[2]) > top + 0.01 ? SLIDE : GRIP;
+    const over = Math.hypot(v[0], v[2]) / top;
+    const hold = over > 1.001 ? SLIDE * over : GRIP;
     const most = (on ? hold * world.gravity : AIR) * DT;
     const share = off > most ? most / off : 1;
     this.body.velocity = [v[0] + dx * share, v[1], v[2] + dz * share];
@@ -201,6 +212,7 @@ export class Sim {
     let [x, y, z] = add(body.at, [body.velocity[0] * DT, 0, body.velocity[2] * DT]);
     let [vx, vy, vz] = body.velocity;
     const solids = this.solidsOf(body.world).filter((b) => b.max[1] > y + SKIN && b.min[1] < y + BODY.height - SKIN);
+    this.wall = null;
     // Twice, because getting out of one box can lead into the next one in a corner.
     for (let i = 0; i < 2; i++) {
       for (const b of solids) {
@@ -212,6 +224,7 @@ export class Sim {
         // In the air, what only the head meets holds it up until it has come down below, and then it goes on as fast: under
         // the wall over a door, say.
         if (!body.on && b.min[1] > y) continue;
+        this.wall = hit.out;
         const into = Math.min(0, vx * ox + vz * oz);
         vx -= into * ox;
         vz -= into * oz;
@@ -284,6 +297,17 @@ export class Sim {
     // It starts on ground that holds, so that a fall leads back neither into the one before nor to where a pad throws.
     if (held) while (trail.length > REWIND.runUp || !trail[0]!.on) trail.shift();
     this.rewinding = fell;
+  }
+
+  /** Back to the beginning of a stretch without an end, with all that is known of where it was, so that nothing shows. */
+  private goRound(): void {
+    const { body, was, trail } = this;
+    const { forever } = body.world;
+    if (!forever || body.at[0] < forever.from + forever.length) return;
+    const back = (at: Vec): Vec => [at[0] - forever.length, at[1], at[2]];
+    body.at = back(body.at);
+    this.was = { ...was, at: back(was.at) };
+    for (const t of trail) t.at = back(t.at);
   }
 
   /** The way it came, faster, and without anything that could be in the way. */

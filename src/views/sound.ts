@@ -98,7 +98,9 @@ export class Sound implements View {
     this.was = { eye, hurled };
     if (was?.eye.world === eye.world) {
       if (hurled && !was.hurled) this.hit('dash', 0.8);
-      if (eye.world.solids.some((b) => b.of === 'neon' && b.min[1] > eye.at[1] && passes(b, was.eye.at, eye.at))) this.hit('gate', 0.3 + 0.5 * gait.wind);
+      // Whoever has just gone round an endless road is far from where they were, but went through nothing.
+      const near = Math.abs(eye.at[0] - was.eye.at[0]) < 100;
+      if (near && eye.world.solids.some((b) => b.of === 'neon' && b.min[1] > eye.at[1] && passes(b, was.eye.at, eye.at))) this.hit('gate', 0.3 + 0.5 * gait.wind);
     }
 
     const of = footfalls[sim.body.on ?? 'paving'] ?? 'marble';

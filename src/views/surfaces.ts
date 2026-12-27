@@ -225,7 +225,9 @@ const mirrors: Partial<Record<Look, string>> = {
 const paints: Record<World['name'], string> = { plaza: 'vec3(1.0)', low: 'vec3(0.78, 0.15, 0.09)', neon: 'vec3(0.24, 0.045, 0.62)' };
 
 /** The look of one stuff in one world. The place that a pattern goes by is the one in the shape itself, so it moves with whatever moves. */
-export function surface(look: Look, world: World['name'], setting: Setting): THREE.Material {
+export function surface(look: Look, { name: world, forever }: World, setting: Setting): THREE.Material {
+  // What stands still in a world that goes round has the same pattern again after each round.
+  const again = forever && ['glass', 'tower', 'pad'].includes(look);
   const material = new THREE.MeshStandardMaterial({
     side: look === 'leaves' ? THREE.DoubleSide : THREE.FrontSide,
     // Every leaf brings its own shade.
@@ -264,7 +266,9 @@ export function surface(look: Look, world: World['name'], setting: Setting): THR
         return s;
       }`,
     );
-    swap('fragmentShader', 'map_fragment', 'Skin s = skin(vHere, normalize(vOut)); diffuseColor.rgb = s.colour;');
+    swap('fragmentShader', 'map_fragment', `vec3 p = vHere;
+      ${again ? `p.x = mod(p.x - ${forever.from.toFixed(1)}, ${forever.length.toFixed(1)});` : ''}
+      Skin s = skin(p, normalize(vOut)); diffuseColor.rgb = s.colour;`);
     swap('fragmentShader', 'roughnessmap_fragment', 'float roughnessFactor = s.rough;');
     swap('fragmentShader', 'metalnessmap_fragment', 'float metalnessFactor = s.metal;');
     // Leaves are lit by the way their tree bulges and not by the way each of them hangs, whichever side is seen.

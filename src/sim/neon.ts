@@ -5,11 +5,22 @@ import { box, EARTH, LAP, shaken } from './world';
 export const neonDoorway: Doorway = { at: [0, 0, 0], yaw: Math.PI / 2 };
 
 const HOLE = OPENING.width / 2 + 0.05;
-/** Half the width of a road, and of the line of light on its edges. */
-const [HALF, LINE] = [3, 0.12];
+/** Half the width of the road. */
+const HALF = 4;
+/** The lines of light along its sides are rails: whoever drifts against one slides along it and loses no speed. */
+const RAIL = { wide: 0.16, high: 0.35 };
 const THICK = 0.4;
 /** Where every tower's foot is. The haze hides it. */
 const FOOT = -60;
+
+/** From further off than that nothing in this world is seen but at most a faint outline against the sky. The haze sees to it. */
+export const SIGHT = 640;
+/**
+ * The road never ends: whoever gets to the end of the round is back at its beginning, where everything within sight,
+ * ahead and behind, is the same. It begins in a gap, so that no pattern on a floor has to go on across it.
+ */
+const ROUND = { from: SIGHT, length: 1530 };
+const END = ROUND.from + ROUND.length + SIGHT;
 
 /** A part of the ground from above: x0, z0, x1, z1. */
 type Area = readonly [number, number, number, number];
@@ -35,155 +46,129 @@ function floor([x0, z0, x1, z1]: Area, y: number, inlays: readonly Inlay[]): Box
   );
 }
 
-/** Light along the edges. */
-function edges([x0, z0, x1, z1]: Area): Inlay[] {
-  const sides: Area[] = [[x1 - LINE, z0, x1, z1], [x0, z0, x1, z0 + LINE], [x0, z1 - LINE, x1, z1], [x0, z0, x0 + LINE, z1]];
-  return sides.map((area) => ({ of: 'neon', area }));
-}
-
-/** Seen along a road that runs along that axis: from here to there along it, and its middle across. */
-const along = (axis: 0 | 2, from: number, to: number, middle: number, half: number): Area =>
-  axis === 0 ? [from, middle - half, to, middle + half] : [middle - half, from, middle + half, to];
-
 interface Road {
-  axis: 0 | 2;
   from: number;
   to: number;
-  middle: number;
-  y: number;
-  /** Where they stand along it. The arches stand clear of the road and of where the pads throw people, so nobody runs or flies into one. */
+  /** How high it is. */
+  y?: number;
+  /** Where they stand along it, clear of where the pads throw people, so nobody flies into one. */
   arches?: readonly number[];
   /** Plates that make you faster. */
   dashes?: readonly number[];
-  /** Plates right across that throw you over to the next road. */
+  /** Plates right across, at an end, that throw you over to the next road. */
   leaps?: readonly { at: number; ahead: number; up: number }[];
+  /** Whether it is the roof of a tower. */
+  roof?: boolean;
 }
 
-const road = ({ axis, from, to, middle, y, arches = [], dashes = [], leaps = [] }: Road): Box[] => [
-  ...floor(along(axis, from, to, middle, HALF), y, [
-    ...dashes.map((at): Inlay => ({ of: 'pad', area: along(axis, at, at + 3, middle, 1.3), throws: { axis, ahead: 27 } })),
-    ...leaps.map(({ at, ahead, up }): Inlay => ({ of: 'pad', area: along(axis, at, at + 4, middle, HALF - LINE), throws: { axis, ahead, up } })),
-    ...edges(along(axis, from, to, middle, HALF)),
-  ]),
-  ...arches.flatMap((at) => arch(axis, at, middle, y)),
-];
-
-function arch(axis: 0 | 2, at: number, middle: number, y: number): Box[] {
-  const [inside, outside, top, thick] = [3.65, 3.9, 5.6, 0.25];
-  const part = (a: number, b: number, from: number, to: number): Box =>
-    axis === 0 ? box('neon', [at, from, middle + a], [at + thick, to, middle + b]) : box('neon', [middle + a, from, at], [middle + b, to, at + thick]);
+function road({ from, to, y = 0, arches = [], dashes = [], leaps = [], roof }: Road): Box[] {
+  const inside = HALF - RAIL.wide;
+  const rail = (z: number): Box => box('neon', [Math.max(0, from), y - THICK, z - RAIL.wide / 2], [to, y + RAIL.high, z + RAIL.wide / 2]);
   return [
-    part(-outside, -inside, y - THICK, y + top),
-    part(inside, outside, y - THICK, y + top),
-    part(-inside, inside, y + top - thick, y + top),
-    // What holds it to the road, level with it, because there is room to stand on it.
-    part(-inside, -HALF, y - THICK, y),
-    part(HALF, inside, y - THICK, y),
+    ...floor([from, -HALF, to, HALF], y, [
+      ...dashes.map((at): Inlay => ({ of: 'pad', area: [at, -2, at + 5, 2], throws: { axis: 0, ahead: 60 } })),
+      ...leaps.map(({ at, ahead, up }): Inlay => ({ of: 'pad', area: [at, -inside, at + 4, inside], throws: { axis: 0, ahead, up } })),
+      // A line across where it ends. None where the door is.
+      ...[from, to - RAIL.wide].filter((at) => at > 0).map((at): Inlay => ({ of: 'neon', area: [at, -HALF, at + RAIL.wide, HALF] })),
+    ]),
+    rail(-HALF - RAIL.wide / 2),
+    rail(HALF + RAIL.wide / 2),
+    ...arches.flatMap((at) => arch(at, y)),
+    ...(roof ? [box('tower', [from + 0.3, FOOT, -HALF - 4], [to - 0.3, y - THICK, HALF + 4])] : []),
   ];
 }
 
-/** A tower with a floor on its roof to run on. */
-const roof = (area: Area, y: number, inlays: readonly Inlay[] = []): Box[] => [
-  ...floor(area, y, [...inlays, ...edges(area)]),
-  box('tower', [area[0] + 0.3, FOOT, area[1] + 0.3], [area[2] - 0.3, y - THICK, area[3] - 0.3]),
+function arch(at: number, y: number): Box[] {
+  const [inside, outside, top, thick] = [HALF + 0.65, HALF + 0.95, 7, 0.3];
+  const part = (z0: number, z1: number, from: number, to: number): Box => box('neon', [at, y + from, z0], [at + thick, y + to, z1]);
+  return [
+    part(-outside, -inside, -THICK, top),
+    part(inside, outside, -THICK, top),
+    part(-inside, inside, top - thick, top),
+    // What holds it to the road.
+    part(-inside, -HALF - RAIL.wide, -THICK, 0),
+    part(HALF + RAIL.wide, inside, -THICK, 0),
+  ];
+}
+
+/** The long road that you come out onto, and that every round ends with. */
+const long = { arches: [60, 120, 180, 240, 300], dashes: [90, 210] };
+const next: Road = { from: 369, to: 623, arches: [420, 480, 540], dashes: [450, 570] };
+const later = (r: Road, by: number): Road => ({
+  ...r,
+  from: r.from + by,
+  to: r.to + by,
+  arches: (r.arches ?? []).map((x) => x + by),
+  dashes: (r.dashes ?? []).map((x) => x + by),
+  leaps: (r.leaps ?? []).map((l) => ({ ...l, at: l.at + by })),
+});
+
+/** One round. Every gap can be crossed both ways: at a run, or by a pad where it is too wide or goes up. */
+const round: Road[] = [
+  { from: 649, to: 760, arches: [672], leaps: [{ at: 755, ahead: 50, up: 15 }] },
+  { from: 845, to: 1036, y: 6, arches: [905], dashes: [955], leaps: [{ at: 846, ahead: -50, up: 12 }] },
+  { from: 1060, to: 1200, arches: [1150], dashes: [1170], leaps: [{ at: 1061, ahead: -50, up: 15 }] },
+  { from: 1226, to: 1310, dashes: [1240], leaps: [{ at: 1305, ahead: 50, up: 12 }] },
+  { from: 1385, to: 1450, roof: true, leaps: [{ at: 1386, ahead: -50, up: 12 }, { at: 1445, ahead: 50, up: 12 }] },
+  { ...later({ from: 0, to: 345, ...long }, ROUND.length), leaps: [{ at: ROUND.length + 1, ahead: -50, up: 12 }] },
+  later(next, ROUND.length),
 ];
 
-/** Long enough to come to a stop on, for whoever comes home at full speed. */
-const START: Area = [-SEAM, -18, 16, 8];
-const EAST: Area = [146, -12, 200, 12];
-const SOUTH: Area = [160, 72, 200, 104];
-const WEST: Area = [-16, 72, 22, 104];
-/** Two levels, so that there is something to be thrown up to and to drop from. */
-const UP = 4;
-
-/**
- * The way round: out from the door along x, over to the first roof, along z to the second, back along -x to the third,
- * and home along -z. Every gap can be crossed both ways, by who is fast enough or by a pad.
- */
 const ways: Box[] = [
-  // None along the wall, where the door is.
-  ...floor(START, 0, edges(START).slice(0, 3)),
-  box('tower', [0.3, FOOT, -17.7], [15.7, -THICK, 7.7]),
-  ...road({ axis: 0, from: 16, to: 70, middle: 0, y: 0, arches: [19, 36, 58], dashes: [26, 47] }),
-  ...road({ axis: 0, from: 77, to: 124, middle: 0, y: 0, arches: [92, 106], dashes: [99], leaps: [{ at: 118, ahead: 24, up: 11 }] }),
-  ...roof(EAST, UP, [{ of: 'pad', area: [147, -3, 151, 3], throws: { axis: 0, ahead: -24, up: 6 } }]),
-  ...road({ axis: 2, from: 12, to: 65, middle: 180, y: UP, arches: [15, 34, 54], dashes: [24, 44] }),
-  ...roof(SOUTH, UP),
-  ...road({ axis: 0, from: 110, to: 160, middle: 88, y: UP, arches: [156, 140], dashes: [144, 125] }),
-  ...road({ axis: 0, from: 28, to: 100, middle: 88, y: 0, arches: [88, 62, 36], dashes: [70, 48], leaps: [{ at: 95, ahead: 24, up: 11 }] }),
-  ...roof(WEST, 0),
-  ...road({ axis: 2, from: 14, to: 64, middle: 8, y: 0, arches: [60, 40, 20], dashes: [49, 30] }),
-];
+  { from: -SEAM, to: 345, ...long },
+  next,
+  ...round,
+  ...round.map((r) => later(r, ROUND.length)).filter((r) => r.from < END),
+].flatMap(road);
 
-/**
- * Towers right behind the roofs at the corners, higher than anyone gets. A jump at full speed is longer than a roof, so
- * they stop whoever comes flying in. The first road ends without one, to leave the view open.
- */
-const stops: Box[] = ([
-  [0.3, -21, 16, -18],
-  [146, -15, 200, -12],
-  [200, 72, 203, 104],
-  [160, 104, 200, 107],
-  [-16, 104, 22, 107],
-  [-19, 72, -16, 104],
-] as Area[]).map(([x0, z0, x1, z1]) => box('tower', [x0, FOOT, z0], [x1, 22, z1]));
-
-/** Where nothing else may stand: the ways, the gaps between them, and a little to either side. */
-const clear: Area[] = [
-  [-16, -21, 18, 11],
-  [0, -5, 200, 5],
-  [143, -15, 203, 15],
-  [175, 0, 185, 90],
-  [157, 69, 203, 107],
-  [0, 83, 180, 93],
-  [-19, 69, 25, 107],
-  [3, 0, 13, 90],
-];
-
-/** The city that the ways go through, close enough to rush past. One lot after the other, each as wide as the ways leave it. */
-function towers(): Box[] {
-  const [LOT, STREET, NARROWEST] = [17, 2.5, 5];
-  const all: Box[] = [];
-  for (let x = -60; x < 250; x += LOT) {
-    for (let z = -60; z < 150; z += LOT) {
-      let lot: Area | null = [x, z, x + LOT - STREET, z + LOT - STREET];
-      for (const [x0, z0, x1, z1] of clear) {
-        if (!lot || lot[0] >= x1 || lot[2] <= x0 || lot[1] >= z1 || lot[3] <= z0) continue;
-        const [a, b, c, d]: Area = lot;
-        const left = ([[a, b, x0, d], [x1, b, c, d], [a, b, c, z0], [a, z1, c, d]] as Area[]).filter((r) => r[2] - r[0] > NARROWEST && r[3] - r[1] > NARROWEST);
-        const size = (r: Area): number => (r[2] - r[0]) * (r[3] - r[1]);
-        lot = left.length ? left.reduce((r, s) => (size(s) > size(r) ? s : r)) : null;
-      }
-      if (!lot) continue;
-      const [x0, z0, x1, z1] = lot;
-      // The first road leads the eye past its end, so nothing stands in the way there.
-      const last = x0 > EAST[2] && z0 < 30 && z1 > -30;
-      const high = last ? -12 : -16 + 74 * shaken(x, z, 1) ** 1.5;
-      all.push(box('tower', [x0, FOOT, z0], [x1, high, z1]));
-      if (last || shaken(x, z, 2) < 0.35) continue;
-      const [w, d] = [(x1 - x0) * (0.12 + 0.1 * shaken(x, z, 3)), (z1 - z0) * (0.12 + 0.1 * shaken(x, z, 4))];
-      all.push(box('tower', [x0 + w, high, z0 + d], [x1 - w, high + 6 + 16 * shaken(x, z, 5), z1 - d]));
-    }
+/** One tower and what stands on its roof. The same numbers make the same tower. */
+export function tower([x0, z0, x1, z1]: Area, high: number, ...by: number[]): Box[] {
+  const all = [box('tower', [x0, FOOT, z0], [x1, high, z1])];
+  if (shaken(...by, 2) > 0.35) {
+    const [w, d] = [(x1 - x0) * (0.12 + 0.1 * shaken(...by, 3)), (z1 - z0) * (0.12 + 0.1 * shaken(...by, 4))];
+    all.push(box('tower', [x0 + w, high, z0 + d], [x1 - w, high + 6 + 16 * shaken(...by, 5), z1 - d]));
   }
   return all;
 }
 
+/**
+ * The lots along the road, from behind the door to as far as anyone sees: where each begins and which one of the round
+ * it is. The round begins between two of them.
+ */
+export function lots(): { x: number; n: number }[] {
+  const LOT = 17;
+  const count = ROUND.length / LOT;
+  const all: { x: number; n: number }[] = [];
+  for (let i = -Math.ceil((ROUND.from + 200) / LOT); ROUND.from + i * LOT < END; i++) all.push({ x: ROUND.from + 1 + i * LOT, n: ((i % count) + count) % count });
+  return all;
+}
+
+/** The city that the road goes through, close enough to rush past. What stands behind these is only in the picture. */
+const towers: Box[] = lots().flatMap(({ x, n }) =>
+  [-1, 1].flatMap((side) => {
+    // Clear of the block with the door.
+    const near = x < 0 ? 13 : 9 + 5 * shaken(n, side, 6);
+    const [z0, z1] = [side * near, side * 25].sort((a, b) => a - b) as [number, number];
+    return tower([x, z0, x + 14.5, z1], -16 + 60 * shaken(n, side, 1) ** 1.6, n, side);
+  }),
+);
+
 export const neon: World = {
   name: 'neon',
   gravity: EARTH,
-  // 2.5 m up, and over 20 m far at full speed.
+  // 2.5 m up, and more than 50 m far at full speed.
   jump: 7,
-  run: { from: 6, top: 17, gain: 5 },
+  run: { from: 8, top: 40, gain: 7 },
   rewind: { below: -24, on: 'tower' },
+  forever: ROUND,
   doorways: [neonDoorway],
   solids: [
     // The door is at the foot of a tower, hollow behind the opening.
-    boxAt(neonDoorway, 'tower', [-9, FOOT, -14], [-HOLE, 38, 0]),
-    boxAt(neonDoorway, 'tower', [HOLE, FOOT, -14], [19, 38, 0]),
+    boxAt(neonDoorway, 'tower', [-12, FOOT, -14], [-HOLE, 38, 0]),
+    boxAt(neonDoorway, 'tower', [HOLE, FOOT, -14], [12, 38, 0]),
     boxAt(neonDoorway, 'tower', [-HOLE - LAP, OPENING.height + 0.05, -14], [HOLE + LAP, 38, 0]),
     boxAt(neonDoorway, 'tower', [-HOLE - LAP, FOOT, -14], [HOLE + LAP, OPENING.height + 0.05 + LAP, -1.3]),
     ...ways,
-    ...stops,
-    ...towers(),
+    ...towers,
   ],
 };

@@ -6,7 +6,7 @@ const STRIDE = 1.5;
 /** The most footfalls in a second. Whoever is faster takes longer strides. */
 const CADENCE = 4;
 /** Metres per second from where on speed is felt, and at which it is all there is. */
-const RUSH = { from: 5, to: 27 };
+const RUSH = { from: 5, to: 55 };
 /** How high the head swings from step to step, in metres. */
 const SWING = 0.035;
 /** What a landing does to the knees: how stiff they are, and how soon they are still again. */
