@@ -4,10 +4,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import type { Passage, Pose } from '../sim/door';
-import { carry, leafAngle, OPENING, placedAt, SEAM, seenFrom } from '../sim/door';
+import { carry, OPENING, placedAt, SEAM, seenFrom } from '../sim/door';
 import type { Sim } from '../sim/sim';
+import { BODY } from '../sim/someone';
 import type { Doorway, World } from '../sim/world';
 import { add, turn } from '../sim/world';
+import type { Posture } from './figure';
 import type { Gait } from './gait';
 import { WorldScene } from './scenes';
 import { Sharpness } from './sharpness';
@@ -58,20 +60,22 @@ export class Picture implements View {
   private readonly size = new THREE.Vector2();
   readonly sharpness = new Sharpness();
   private first = true;
-  private now: { sim: Sim; eye: Pose; time: number } | null = null;
+  private now: { sim: Sim; between: number; eye: Pose; time: number } | null = null;
   /** The height that everything is mirrored at: that of the floor you are on, or were last. */
   private level = 0;
   private polishedAt = -Infinity;
 
   constructor(canvas: HTMLCanvasElement, sim: Sim) {
     const { renderer } = (this.renderer = new THREE.WebGLRenderer({ canvas })) && this;
+    // Whoever stands in a doorway is cut at the sill, see `WorldScene.place`.
+    renderer.localClippingEnabled = true;
     renderer.autoClear = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
-    // A shadow map stays good until the leaf in its world moves. `draw` says when.
+    // A shadow map stays good until the leaf or somebody in its world moves. `draw` says when.
     renderer.shadowMap.autoUpdate = false;
     this.camera.rotation.order = 'YXZ';
-    this.scenes = new Map(sim.worlds.map((w) => [w, new WorldScene(w, sim.waysOut(w), renderer)]));
+    this.scenes = new Map(sim.worlds.map((w) => [w, new WorldScene(w, sim.waysOut(w), sim.others.length, renderer)]));
     renderer.clippingPlanes = [this.cut, this.floor];
 
     this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -89,12 +93,15 @@ export class Picture implements View {
     this.composer.addPass(new OutputPass());
   }
 
-  show(sim: Sim, between: number, { lift, rush }: Gait): void {
+  show(sim: Sim, between: number, { lift, rush }: Gait, postures: readonly Posture[]): void {
     this.camera.fov = VIEW.high + VIEW.more * rush;
     this.fit();
     const eye = sim.eye(between);
     // Up is up on both sides of a door, so it doesn't matter which side this is added on.
-    this.now = { sim, eye: { ...eye, at: add(eye.at, [0, lift, 0]) }, time: sim.timeOf(between) };
+    this.now = { sim, between, eye: { ...eye, at: add(eye.at, [0, lift, 0]) }, time: sim.timeOf(between) };
+    const people = sim.others.map((one, i) => ({ feet: one.eye(between), posture: postures[i]! }));
+    for (const { feet } of people) feet.at = add(feet.at, [0, -BODY.eye, 0]);
+    for (const scene of this.scenes.values()) scene.place(people);
     this.stepOnto(sim);
     this.composer.render();
     this.first = false;
@@ -142,14 +149,11 @@ export class Picture implements View {
 
   /** `through` is the way that the eye looks in, if it isn't in that world itself. */
   private draw(eye: Pose, through: Passage | null, part: Part, mirror: THREE.Texture | null): void {
-    const { sim, time } = this.now!;
+    const { sim, between, time } = this.now!;
     const world = this.scenes.get(eye.world)!;
     this.aim(eye);
-    const ways = sim.waysOut(eye.world);
-    // The leaf goes by the real eye. The one below the floor is further from it.
-    const { at } = through ? carry(through, this.now!.eye) : this.now!.eye;
     const behind: Doorway | undefined = through?.there;
-    this.renderer.shadowMap.needsUpdate = world.ready(time, this.camera.position, (door) => leafAngle(ways.find((w) => w.door === door)!.here, at));
+    this.renderer.shadowMap.needsUpdate = world.ready(time, this.camera.position, (door) => sim.leafOf(door, between));
     world.lookInThrough(behind ?? null, mirror === null);
     world.reflect(mirror, this.size, this.level, Math.min(1, (time - this.polishedAt) / POLISH));
     if (behind) this.cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...turn([0, 0, 1], behind.yaw)), new THREE.Vector3(...placedAt(behind, [0, 0, -SEAM * 0.8])));

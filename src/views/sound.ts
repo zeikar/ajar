@@ -1,7 +1,9 @@
-import type { Pose } from '../sim/door';
-import { carry, leafAngle, LEAF, seenFrom } from '../sim/door';
+import type { Passage, Pose } from '../sim/door';
+import { carry, LEAF, seenFrom } from '../sim/door';
 import type { Sim } from '../sim/sim';
 import type { Box, Stuff, Vec, World } from '../sim/world';
+import { minus, turn } from '../sim/world';
+import type { Posture } from './figure';
 import type { Gait } from './gait';
 import type { View } from './view';
 
@@ -65,10 +67,10 @@ export class Sound implements View {
     if (this.context.state !== 'running') void this.context.resume();
   }
 
-  show(sim: Sim, between: number, gait: Gait): void {
+  show(sim: Sim, between: number, gait: Gait, postures: readonly Posture[]): void {
     const eye = sim.eye(between);
     const ways = sim.waysOut(eye.world);
-    const doors = ways.map((way) => this.throughDoor(eye, way.here));
+    const doors = ways.map((way) => this.throughDoor(eye, way, sim.leafOf(way.door, between)));
     const nearest = Math.max(0, ...doors.map(([near]) => near));
     this.tune(this.rooms[eye.world.name], Math.sqrt(1 - nearest / 2), 1, 0);
     for (const [i, way] of ways.entries()) {
@@ -78,7 +80,7 @@ export class Sound implements View {
       const there = carry(way, eye);
       for (const next of sim.waysOut(way.world)) {
         if (next.world === eye.world) continue;
-        const [far, ajar, to] = this.throughDoor(there, next.here);
+        const [far, ajar, to] = this.throughDoor(there, next, sim.leafOf(next.door, between));
         this.tune(this.rooms[next.world.name], Math.sqrt(far / 2) * ajar * near, far * ajar * near, to * (1 - far));
       }
     }
@@ -108,16 +110,29 @@ export class Sound implements View {
       this.hit('land', 0.5 * Math.min(1.6, gait.landing));
       this.hit(of, 0.8 * Math.min(1.5, gait.landing));
     } else if (gait.footfall) this.hit(of, 0.5 * gait.footfall);
+
+    for (const [i, { body }] of sim.others.entries()) {
+      const { footfall, landing } = postures[i]!;
+      const loud = Math.max(footfall, landing);
+      const by = ways.find((w) => w.world === body.world);
+      if (!loud || (body.world !== eye.world && !by)) continue;
+      const here = by ? carry(by, eye) : eye;
+      const [x, y, z] = minus(body.at, here.at);
+      const far = Math.hypot(x, y, z);
+      // How much of it comes through the door, and how clearly, is up to the room.
+      const side = turn([x, 0, z], -here.yaw)[0] / Math.max(1, far);
+      this.hit(footfalls[body.on ?? 'paving'] ?? 'marble', (0.6 * Math.min(1.5, loud)) / (1 + (far / 3) ** 2), side, this.rooms[body.world.name].loud);
+    }
   }
 
   /** How near the sill is, how much the leaf lets through, and to which side it is, each up to 1. */
-  private throughDoor(eye: Pose, here: World['doorways'][number]): [number, number, number] {
+  private throughDoor(eye: Pose, { here }: Passage, leaf: number): [number, number, number] {
     const [x, , z] = seenFrom(here, eye.at);
     const far = Math.hypot(x, z);
     // From behind there is only what comes round the edges.
     const front = Math.min(1, Math.max(0.15, 1 + z));
     const to = Math.atan2(eye.at[0] - here.at[0], eye.at[2] - here.at[2]) - eye.yaw;
-    return [1 / (1 + (far / EARSHOT) ** 2), (leafAngle(here, eye.at) / LEAF.open) ** 1.5 * front, -Math.sin(to)];
+    return [1 / (1 + (far / EARSHOT) ** 2), (leaf / LEAF.open) ** 1.5 * front, -Math.sin(to)];
   }
 
   private room(): Room {
@@ -138,7 +153,7 @@ export class Sound implements View {
     what.setTargetAtTime(to, this.context.currentTime, 0.05);
   }
 
-  private hit(of: Hit, loud: number): void {
+  private hit(of: Hit, loud: number, side = 0, to: AudioNode = this.out): void {
     const buffer = this.hits.get(of);
     // While it is silent they would pile up, and all come at once when it isn't.
     if (!buffer || this.context.state !== 'running') return;
@@ -148,7 +163,7 @@ export class Sound implements View {
     if (which === this.last) which = (which + 1) % count;
     if (of !== 'land') this.last = which;
     const source = new AudioBufferSourceNode(this.context, { buffer, playbackRate: 0.94 + Math.random() * 0.12 });
-    source.connect(new GainNode(this.context, { gain: loud * (0.85 + Math.random() * 0.3) })).connect(this.out);
+    source.connect(new GainNode(this.context, { gain: loud * (0.85 + Math.random() * 0.3) })).connect(new StereoPannerNode(this.context, { pan: side })).connect(to);
     source.start(0, which * SPLIT[of], SPLIT[of]);
   }
 

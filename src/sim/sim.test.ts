@@ -401,7 +401,7 @@ it('no pad throws anybody against an arch, however they come to it', () => {
   }
   expect(thrown).toBeGreaterThan(100);
   // Many runs, so it may take a slow machine a while.
-}, 20_000);
+});
 
 it('a jump in the neon world goes higher than a head, and through the arches', () => {
   const sim = at(neon, [8, 0, 0], -Math.PI / 2);

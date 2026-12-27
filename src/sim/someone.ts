@@ -8,7 +8,7 @@ export const DT = 1 / 120;
 
 export const BODY = { radius: 0.3, height: 1.75, eye: 1.62 };
 /** Metres per second. */
-const WALK = 3.6;
+export const WALK = 3.6;
 /** Off the ground, about 0.45 m up on the plaza and 2.75 m in the low world. A world may have a harder one of its own. */
 export const JUMP = 3;
 /** Feet push off with what weight gives them, so with less gravity it takes longer to get going and to stop. */

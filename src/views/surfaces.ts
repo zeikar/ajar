@@ -4,7 +4,10 @@ import type { Stuff, World } from '../sim/world';
 import { air, NOISE } from './air';
 
 /** Everything there is a look for: what the simulation's boxes are made of, and what only the picture has. */
-export type Look = Stuff | 'city' | 'hedge' | 'water';
+export type Look = Stuff | 'city' | 'hedge' | 'water' | Worn;
+/** What people consist of. The colours are those of the shape, which says for every corner what it is part of and how much shade there is. */
+type Worn = 'cloth' | 'leather' | 'flesh';
+const worn = (look: Look): look is Worn => look === 'cloth' || look === 'leather' || look === 'flesh';
 
 /** What the shaders of one world share. */
 export interface Setting {
@@ -176,6 +179,21 @@ const skins: Record<Look, string> = {
   water: /* glsl */ `
   s.colour = vec3(0.02, 0.10, 0.12);
   s.rough = 0.08;`,
+  // Woven, close up.
+  cloth: /* glsl */ `
+  float pixel = length(fwidth(p));
+  s.colour = vec3(0.93 + 0.14 * fbm(p * 5.0));
+  s.colour *= 1.0 + 0.16 * (noise(p * vec3(420.0, 60.0, 420.0)) + noise(p * vec3(60.0, 420.0, 60.0)) - 1.0) * smoothstep(0.004, 0.0008, pixel);
+  s.rough = 0.88;`,
+  leather: /* glsl */ `
+  s.colour = vec3(0.85 + 0.3 * fbm(p * 14.0));
+  s.rough = 0.50 + 0.2 * noise(p * 40.0);`,
+  // The hood keeps light of every kind from the eyes, so nothing may shine there either, and metal shines no more than it has colour.
+  flesh: /* glsl */ `
+  float hid = smoothstep(1.580, 1.606, p.y + 5.0 * p.x * p.x);
+  s.colour = vec3(mix(1.0, 0.13, hid));
+  s.metal = hid;
+  s.rough = 0.62;`,
 };
 
 const ROCK = /* glsl */ `
@@ -224,14 +242,14 @@ const mirrors: Partial<Record<Look, string>> = {
 /** What the leaf that hangs in each world is painted with. */
 const paints: Record<World['name'], string> = { plaza: 'vec3(1.0)', low: 'vec3(0.78, 0.15, 0.09)', neon: 'vec3(0.24, 0.045, 0.62)' };
 
-/** The look of one stuff in one world. The place that a pattern goes by is the one in the shape itself, so it moves with whatever moves. */
+/** The look of one stuff in one world. The place that a pattern goes by is the one in the shape itself, so it moves with whatever moves. What people wear bends as well, so there it is the place at rest. */
 export function surface(look: Look, { name: world, forever }: World, setting: Setting): THREE.Material {
   // What stands still in a world that goes round has the same pattern again after each round.
   const again = forever && ['glass', 'tower', 'pad'].includes(look);
   const material = new THREE.MeshStandardMaterial({
     side: look === 'leaves' ? THREE.DoubleSide : THREE.FrontSide,
     // Every leaf brings its own shade.
-    vertexColors: look === 'leaves',
+    vertexColors: look === 'leaves' || worn(look),
     transparent: look === 'water',
     opacity: 0.86,
     shadowSide: THREE.DoubleSide,
@@ -242,13 +260,13 @@ export function surface(look: Look, { name: world, forever }: World, setting: Se
     const swap = (stage: 'vertexShader' | 'fragmentShader', chunk: string, text: string): void => {
       shader[stage] = shader[stage].replace(`#include <${chunk}>`, text);
     };
-    swap('vertexShader', 'common', '#include <common>\nuniform float time;\nvarying vec3 vHere, vPlace, vOut;');
+    swap('vertexShader', 'common', `#include <common>\nuniform float time;\nvarying vec3 vHere, vPlace, vOut;${worn(look) ? '\nattribute vec3 rest;' : ''}`);
     swap(
       'vertexShader',
       'begin_vertex',
       `#include <begin_vertex>
       ${look === 'leaves' ? 'transformed += 0.02 * sin(time * vec3(1.7, 2.3, 1.3) + position.zxy * 3.0);' : ''}
-      vHere = position; vOut = normal; vPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      vHere = ${worn(look) ? 'rest' : 'position'}; vOut = normal; vPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
     );
     swap(
       'fragmentShader',

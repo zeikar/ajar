@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import type { Door, Passage } from '../sim/door';
-import { FRAME, frame, LEAF, OPENING } from '../sim/door';
+import type { Door, Passage, Pose } from '../sim/door';
+import { carry, FRAME, frame, LEAF, OPENING, seenFrom } from '../sim/door';
 import type { Box, Doorway, Stuff, World } from '../sim/world';
 import { turn } from '../sim/world';
 import { LIGHTS, skyBall, stars } from './air';
 import { boxesShape } from './boxes';
 import { beacon, blocks, city, crags, islands, mist, motes, outlines, skyline, trees, water } from './scenery';
+import type { Posture } from './figure';
+import { Figure } from './figure';
 import type { Look, Setting } from './surfaces';
 import { surface } from './surfaces';
 
@@ -45,6 +47,8 @@ function blind(): THREE.Mesh {
 
 /** What is drawn in another way than as the boxes that stand for it. */
 const drawnApart: readonly Stuff[] = ['bark', 'leaves', 'tower'];
+/** How near the sill, in metres, somebody stands who may still reach over it, with a leg or the hem of a coat. */
+const OVER = 1.5;
 /** The mist at a door, by the world it is in and the one behind. */
 const mists: Record<string, THREE.Color> = {
   'plaza low': new THREE.Color(0.62, 0.74, 1),
@@ -80,9 +84,12 @@ export class WorldScene {
   private readonly ground: THREE.Object3D[] = [];
   private readonly masks = new Map<Doorway, { hole: THREE.Mesh; blind: THREE.Mesh }>();
   private readonly leaves: { door: Door; hinge: THREE.Group }[] = [];
+  private readonly people: { figure: Figure; cut: THREE.Plane }[] = [];
   private shaded = false;
+  /** Whether somebody has moved since the shadows were drawn. */
+  private moved = false;
 
-  constructor(private readonly world: World, ways: readonly Passage[], renderer: THREE.WebGLRenderer) {
+  constructor(private readonly world: World, private readonly ways: readonly Passage[], others: number, renderer: THREE.WebGLRenderer) {
     const { name } = world;
     this.setting = {
       time: { value: 0 },
@@ -119,6 +126,7 @@ export class WorldScene {
       this.scene.add(motes(this.setting.time, [-13, 0.2, -9], [8, 6, 9], 260, new THREE.Color(0.7, 1.1, 2)));
     }
     for (const way of ways) this.hangDoor(way);
+    for (let i = 0; i < others; i++) this.welcome();
     // Everything is drawn once at the start, so that nothing is left to load when you turn round or step through.
     this.scene.traverse((o) => (o.frustumCulled = false));
   }
@@ -205,10 +213,52 @@ export class WorldScene {
     side.add(hinge);
   }
 
+  private welcome(): void {
+    const cut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e4);
+    const looks = new Map<Look, THREE.Material>();
+    const figure = new Figure((of) => {
+      if (!looks.has(of)) looks.set(of, Object.assign(surface(of, this.world, this.setting), { clippingPlanes: [cut] }));
+      return looks.get(of)!;
+    });
+    this.people.push({ figure, cut });
+    this.scene.add(figure.object);
+  }
+
+  /** Where somebody stands as this world tells it, or null if nothing of them is in it. Whoever is in a doorway is in both worlds, and each shows them as far as the sill. */
+  private standing(feet: Pose): { at: Pose; sill: Doorway | null } | null {
+    const reaches = (doorway: Doorway): boolean => {
+      const [x, , z] = seenFrom(doorway, feet.at);
+      // Not whoever is behind the door in the same world.
+      return Math.abs(x) < OPENING.width / 2 && z > -0.3 && z < OVER;
+    };
+    if (feet.world === this.world) return { at: feet, sill: this.world.doorways.find(reaches) ?? null };
+    const way = this.ways.find(({ world, there }) => world === feet.world && reaches(there));
+    return way ? { at: carry({ ...way, here: way.there, there: way.here, world: this.world }, feet), sill: way.here } : null;
+  }
+
+  /** Before each picture: where the others are. */
+  place(others: readonly { feet: Pose; posture: Posture }[]): void {
+    for (const [i, { feet, posture }] of others.entries()) {
+      const { figure, cut } = this.people[i]!;
+      const { object } = figure;
+      const here = this.standing(feet);
+      if (object.visible || here) this.moved = true;
+      // The first time everybody is drawn everywhere, if only far below everything, so that nothing is left to load.
+      object.visible = here !== null || !this.shaded;
+      object.position.set(...(here?.at.at ?? [0, -1e3, 0]));
+      if (!here) continue;
+      object.rotation.y = here.at.yaw;
+      figure.hold(posture);
+      if (here.sill) cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...turn([0, 0, 1], here.sill.yaw)), new THREE.Vector3(...here.sill.at));
+      else cut.set(new THREE.Vector3(0, 1, 0), 1e4);
+    }
+  }
+
   /** Before each picture: what time it is, where the eye is, and how far the doors are open. Says whether the shadows have to be drawn anew. */
   ready(time: number, eye: THREE.Vector3, angleOf: (door: Door) => number): boolean {
-    let moved = !this.shaded;
+    let moved = !this.shaded || this.moved;
     this.shaded = true;
+    this.moved = false;
     this.setting.time.value = time;
     this.sky.position.copy(eye);
     for (const [i, { door, hinge }] of this.leaves.entries()) {

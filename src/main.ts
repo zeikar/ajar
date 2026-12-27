@@ -1,8 +1,10 @@
 import './style.css';
 import { Keyboard } from './minds/keyboard';
+import { HOME, Resident } from './minds/resident';
 import { ajar } from './sim/ajar';
 import { DT } from './sim/someone';
 import { language, text } from './text';
+import { Posture } from './views/figure';
 import { Gait } from './views/gait';
 import { PlainMap } from './views/map';
 import { Picture } from './views/picture';
@@ -16,7 +18,7 @@ const mapCanvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const hint = document.querySelector<HTMLElement>('#hint')!;
 document.documentElement.lang = language;
 
-const sim = ajar();
+const sim = ajar(HOME);
 
 function openPicture(): Picture | null {
   try {
@@ -34,7 +36,8 @@ else hint.textContent = text.noWebgl;
 function start(picture: Picture): void {
   const look = document.createElement('strong');
   look.textContent = text.look;
-  hint.append(look, text.keys);
+  // VISION.md: hard to tell, never lied about.
+  hint.append(look, text.keys, document.createElement('br'), text.someone);
 
   canvas.addEventListener('click', async () => {
     if (document.pointerLockElement === canvas) return;
@@ -51,6 +54,8 @@ function start(picture: Picture): void {
   });
 
   const you = new Keyboard(canvas);
+  const others = sim.others.map((body) => ({ body, mind: new Resident(), posture: new Posture() }));
+  const postures = others.map((o) => o.posture);
   const map = new PlainMap(mapCanvas);
   const gait = new Gait(matchMedia('(prefers-reduced-motion: reduce)').matches);
   let sound: Sound | null = null;
@@ -63,11 +68,13 @@ function start(picture: Picture): void {
     picture.sharpness.tell((now - last) / 1000);
     last = now;
     sim.turn(you.turned());
-    for (; owed >= DT; owed -= DT) sim.step(you.think());
-    gait.follow(sim, owed / DT);
-    picture.show(sim, owed / DT, gait);
-    sound?.show(sim, owed / DT, gait);
-    if (!mapCanvas.hidden) map.show(sim, owed / DT);
+    for (; owed >= DT; owed -= DT) sim.step(you.think(), ...others.map(({ body, mind }) => mind.think(sim.senses(body))));
+    const between = owed / DT;
+    gait.follow(sim, between);
+    for (const { body, posture } of others) posture.follow(body, between, sim.timeOf(between));
+    picture.show(sim, between, gait, postures);
+    sound?.show(sim, between, gait, postures);
+    if (!mapCanvas.hidden) map.show(sim, between);
     requestAnimationFrame(frame);
   });
 }

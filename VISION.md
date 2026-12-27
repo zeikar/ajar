@@ -81,7 +81,7 @@ A body doesn't know who is moving it: a keyboard, a friend across the network, o
 
 ### How the seams stay honest
 
-Each has two users from the first version, both useful in themselves: Three.js and a plain map from above for debugging; the keyboard and a scripted walker that goes through every door in the tests. No plugin system, and no model of either kind until its step.
+Each has two users from the first version, both useful in themselves: Three.js and a plain map from above for debugging; the keyboard and scripted ones, such as the walker that goes through every door in the tests and whoever lives on the plaza. No plugin system, and no model of either kind until its step.
 
 ## The look
 
@@ -90,6 +90,7 @@ Stylised realism: light, reflections and materials as in life, shapes simpler an
 - **The plaza is a bright morning in a city of the future.** Pale stone, gold, water and trees, with towers all round. A door stands on it on its own, with no wall to either side, so that what is in the opening can't be behind it.
 - **Every world has a light of its own.** The low world has a blue moon, the neon run a tower of pink light that its road leads to. You know a door by the light that falls out of it, and that light is the real one from the other side.
 - **You have a body.** Steps are heard, landings are felt, and with less weight a walk becomes a lope.
+- **Somebody else is there.** Whoever lives on the plaza wears a long orange coat with a hood, which you can tell from the far end of the terrace, and the face stays in its shade.
 - **You hear a world before you are in it.** On the sill both are as loud as each other.
 
 ## Rules
@@ -106,8 +107,8 @@ Stylised realism: light, reflections and materials as in life, shapes simpler an
 Each step waits until the one before it is fun.
 
 1. **The door.** The plaza, two worlds, alone.
-2. **Your machine.** Bring a Bay One blueprint onto the plaza and drive it through the doors. The same car on low gravity is a different car.
-3. **Someone home.** One AI lives on the plaza. It wanders, goes through doors, and remembers what it saw. A small server appears here, to keep the model's key.
+2. **Someone home.** Somebody lives on the plaza. First it is a body with a small scripted mind, which strolls, looks at you, waves, and goes through the doors and comes back. Then an AI thinks for it, and it talks and remembers what it saw. A small server appears there, to keep the model's key.
+3. **Your machine.** Bring a Bay One blueprint onto the plaza and drive it through the doors. The same car on low gravity is a different car.
 4. **Someone else.** Send a link and a friend is standing on the plaza too. The server now also carries where people are and what they say.
 5. **Someone to be.** A body you choose, seen by others, the same one in every world.
 6. **Other people's doors.** Someone else builds a world and puts its door on the plaza, or sends an AI of their own to live there.
@@ -119,4 +120,4 @@ A painted picture can be tried at any point after step 1, since it changes nothi
 
 ## Not yet
 
-VR, Unity, multiplayer, avatars, accounts, an economy, quests, chat, a world editor, world models, AI residents. The two seams are there for the last two; the models themselves wait. The browser is for finding out quickly whether the door works. A headset can come later without leaving it, through WebXR, so distances are in real metres from the first day.
+VR, Unity, multiplayer, avatars, accounts, an economy, quests, chat, a world editor, world models, an AI that thinks for whoever lives on the plaza. The two seams are there for the last two; the models themselves wait. The browser is for finding out quickly whether the door works. A headset can come later without leaving it, through WebXR, so distances are in real metres from the first day.

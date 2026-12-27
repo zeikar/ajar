@@ -1,5 +1,6 @@
 import { OPENING, placedAt } from '../sim/door';
 import type { Sim } from '../sim/sim';
+import type { Vec } from '../sim/world';
 import type { View } from './view';
 
 /** Pixels per metre, and how wide the map is. */
@@ -41,18 +42,26 @@ export class PlainMap implements View {
       pen.lineTo(bx, bz);
       pen.stroke();
     }
-    pen.translate(at[0], at[2]);
-    pen.rotate(-yaw);
-    pen.fillStyle = '#ff5a4d';
-    pen.beginPath();
-    pen.moveTo(0, -0.9);
-    pen.lineTo(0.45, 0.45);
-    pen.lineTo(-0.45, 0.45);
-    pen.fill();
+    for (const other of sim.others.map((o) => o.eye(between))) if (other.world === world) this.arrow(other.at, other.yaw, '#5ab4ff');
+    this.arrow(at, yaw, '#ff5a4d');
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.fillStyle = '#fff';
     pen.font = '12px sans-serif';
     const { velocity: v } = sim.body;
     pen.fillText(`${world.name}  ${sim.body.at.map((n) => n.toFixed(1)).join(', ')}  ${Math.hypot(v[0], v[2]).toFixed(1)} m/s`, 8, 18);
+  }
+
+  private arrow([x, , z]: Vec, yaw: number, colour: string): void {
+    const { pen } = this;
+    pen.save();
+    pen.translate(x, z);
+    pen.rotate(-yaw);
+    pen.fillStyle = colour;
+    pen.beginPath();
+    pen.moveTo(0, -0.9);
+    pen.lineTo(0.45, 0.45);
+    pen.lineTo(-0.45, 0.45);
+    pen.fill();
+    pen.restore();
   }
 }

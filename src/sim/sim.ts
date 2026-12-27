@@ -1,5 +1,5 @@
 import type { Door, Passage, Pose } from './door';
-import { frame, LEAF, leafAngle, openLeaf } from './door';
+import { carry, frame, LEAF, leafAngle, openLeaf, seenFrom } from './door';
 import type { Body, Intent, Look, Senses, Surroundings } from './someone';
 import { BODY, DT, Someone } from './someone';
 import type { Box, Doorway, Vec, World } from './world';
@@ -118,10 +118,14 @@ export class Sim implements Surroundings {
   private shove({ body }: Someone, all: readonly Someone[]): Vec {
     const sum: [number, number, number] = [0, 0, 0];
     for (const { body: other } of all) {
-      if (other === body || other.world !== body.world || Math.abs(other.at[1] - body.at[1]) > BODY.height) continue;
-      const [x, , z] = minus(body.at, other.at);
+      if (other === body) continue;
+      // Also over a sill, or whoever comes through would be pushed straight back by somebody behind it. But not through the back of a door.
+      const way = this.waysOut(other.world).find((w) => w.world === body.world && seenFrom(w.there, body.at)[2] >= 0);
+      if (other.world !== body.world && !way) continue;
+      const { at } = other.world === body.world ? other : carry(way!, other);
+      const [x, y, z] = minus(body.at, at);
       const far = Math.hypot(x, z);
-      if (far >= 2 * BODY.radius || far === 0) continue;
+      if (far >= 2 * BODY.radius || far === 0 || Math.abs(y) > BODY.height) continue;
       const much = SHOVE * (1 - far / (2 * BODY.radius));
       sum[0] += (x / far) * much;
       sum[2] += (z / far) * much;
