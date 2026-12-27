@@ -29,8 +29,9 @@ export interface Setting {
 }
 
 /**
- * Light from the world behind the door. A shadow map of the one world can't tell what stands in the other, but there is
- * only a hole and a leaf to go by: whatever sees the light of the other world through the opening, past the leaf, is lit.
+ * Light from the world behind the door. A shadow map of the one world can't tell what stands in the other, so this goes
+ * by the hole and the leaf alone: whatever sees the light of the other world through the opening, past the leaf, is lit.
+ * People cast no shadow in it, which hardly shows.
  */
 const BEAM = /* glsl */ `
 uniform mat4 toDoor[DOORS];
@@ -188,11 +189,10 @@ const skins: Record<Look, string> = {
   leather: /* glsl */ `
   s.colour = vec3(0.85 + 0.3 * fbm(p * 14.0));
   s.rough = 0.50 + 0.2 * noise(p * 40.0);`,
-  // The hood keeps light of every kind from the eyes, so nothing may shine there either, and metal shines no more than it has colour.
+  // The hood keeps light of every kind from the eyes. The shine there goes in `mirrors`, since that doesn't ask for the colour.
   flesh: /* glsl */ `
   float hid = smoothstep(1.580, 1.606, p.y + 5.0 * p.x * p.x);
   s.colour = vec3(mix(1.0, 0.13, hid));
-  s.metal = hid;
   s.rough = 0.62;`,
 };
 
@@ -233,10 +233,12 @@ const mirrored = (ripples: string, least: number, blur: number): string => /* gl
   reflectedLight.directDiffuse *= 1.0 - back;
   reflectedLight.indirectDiffuse *= 1.0 - back;`;
 
+/** What is done to the light once all of it is there. */
 const mirrors: Partial<Record<Look, string>> = {
   paving: mirrored('vec2(0.0)', 0.26, 0.7),
   glass: mirrored('vec2(0.0)', 0.40, 0.45),
   water: mirrored('(vec2(noise(vec3(vHere.xz * 3.0, time * 0.7)), noise(vec3(vHere.zx * 3.0, time * 0.7 + 7.0))) - 0.5) * vec2(0.012, 0.035)', 0.22, 0.2),
+  flesh: 'reflectedLight.directSpecular *= s.colour.r; reflectedLight.indirectSpecular *= s.colour.r;',
 };
 
 /** What the leaf that hangs in each world is painted with. */

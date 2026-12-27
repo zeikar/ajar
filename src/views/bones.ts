@@ -1,5 +1,11 @@
 import type { Vec } from '../sim/world';
 
+export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const ease = (from: number, to: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+
 /** Where the joints are in somebody who stands straight with their arms down, in metres from between the feet. Those of the limbs are on the right. */
 export const JOINT = {
   pelvis: [0, 0.95, 0],

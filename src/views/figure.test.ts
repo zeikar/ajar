@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
+import { HOME, Resident } from '../minds/resident';
 import { Walker } from '../minds/walker';
 import { ajar, worlds } from '../sim/ajar';
 import { low } from '../sim/low';
@@ -141,6 +142,20 @@ it('whoever comes through a door goes on as they would have without one', () => 
   }
 });
 
+it('the end of the scarf never cracks like a whip', () => {
+  const sim = ajar(HOME);
+  const posture = new Posture();
+  let [seed, before] = [12345, new Float32Array()];
+  const mind = new Resident(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Long enough for the low world, where it floats up to the head.
+  for (let i = 0; i < 70 * 60; i++) {
+    for (let k = 0; k < 2; k++) sim.step(still, mind.think(sim.senses(sim.others[0]!)));
+    posture.follow(sim.others[0]!, 1, sim.timeOf(1));
+    expect(apart(before, posture.tail.points), `after ${i}`).toBeLessThan(0.12);
+    before = posture.tail.points.slice();
+  }
+});
+
 it('knees bend the way knees do, and nobody is in the ground, on it or in the air', () => {
   for (const world of worlds) {
     const one = new Rider(world);
@@ -198,7 +213,7 @@ it('two pictures of one person show the same pose', () => {
   const look = (): THREE.Material => new THREE.MeshBasicMaterial();
   const [a, b] = [new Figure(look), new Figure(look)];
   for (const f of [a, b]) f.hold(one.posture);
-  const shape = (f: Figure): THREE.BufferGeometry => (f.object.children[0] as THREE.Mesh).geometry;
+  const shape = (f: Figure): THREE.BufferGeometry => f.object.geometry;
   expect(shape(a)).toBe(shape(b));
   expect(shape(a).index!.count / 3).toBeLessThan(16000);
 });

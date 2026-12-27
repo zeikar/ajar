@@ -1,9 +1,8 @@
 import type * as THREE from 'three';
 import type { Vec } from '../sim/world';
-import { BONE, put } from './bones';
+import { BONE, JOINT, LIMB, limb, mix, put } from './bones';
 
 const { sin, cos, min, max, hypot, abs, PI, ceil } = Math;
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Where the skirt of the coat begins, how low it reaches behind, and how low where it opens in front. */
 export const WAIST = 1.07;
@@ -176,10 +175,15 @@ export class Coat extends Hanging {
 }
 const one = new Float32Array(3);
 const head = new Float32Array(3);
+/** The shoulder, elbow and wrist on the side that the scarf hangs on. */
+const arm = [new Float32Array(3), new Float32Array(3), new Float32Array(3)] as const;
+const joints = [[LIMB.arm, JOINT.shoulder], [LIMB.arm, JOINT.elbow], [LIMB.forearm, JOINT.wrist]] as const;
 
 /** The points of the hanging end of the scarf, and how far apart they are. */
 export const LINKS = 9;
 const LINK = 0.064;
+/** How far it stays from the bones of the arm. */
+const ARM = 0.06;
 /** Where it comes out from under the wraps, by how fast somebody runs: in front, over the shoulder, behind. */
 const ways: readonly Vec[] = [[-0.072, 1.44, -0.1], [-0.135, 1.45, -0.03], [-0.085, 1.45, 0.1]];
 const fronts: readonly Vec[] = [[-0.1, 0.1, -1], [-0.5, 0.8, -0.5], [-0.1, 1, 0.2]];
@@ -205,6 +209,7 @@ export class Tail extends Hanging {
     const c = BONE.chest * 12;
     const [fx, fy, fz] = between(fronts);
     for (let k = 0; k < 3; k++) front[k] = bones[c + k * 4]! * fx + bones[c + k * 4 + 1]! * fy + bones[c + k * 4 + 2]! * fz;
+    for (const [i, [bone, [x, y, z]]] of joints.entries()) put(bones, limb(bone, 0), [-x, y, z], arm[i]!, 0);
     const rest = (): void => {
       for (let i = 0; i < LINKS; i++) points.set([one[0]!, one[1]! - i * LINK, one[2]! - (i ? 0.05 : 0)], i * 3);
     };
@@ -217,7 +222,7 @@ export class Tail extends Hanging {
         for (let k = 0; k < 3; k++) points[i * 3 + k]! += (t * (speeds[i * 3 + k]! + t * air[k]!)) / (1 + t * (drag + 1.8));
       }
       for (let n = 0; n < 6; n++) this.pull();
-      for (let i = 1; i < LINKS; i++) this.off(i, bones);
+      for (let i = 1; i < LINKS; i++) this.off(i, bones, t);
     });
   }
 
@@ -237,15 +242,31 @@ export class Tail extends Hanging {
     }
   }
 
-  /** It lies on the chest and on the coat, not in them, and doesn't hang in front of the face for long. */
-  private off(i: number, bones: Float32Array): void {
+  /** It lies on the chest, the coat and the arm, not in them, and doesn't hang in front of the face for long. */
+  private off(i: number, bones: Float32Array, t: number): void {
     const p = this.points;
     const at = i * 3;
     put(bones, BONE.head, [0, 1.6, -0.02], head, 0);
-    // It slips off to the side it hangs on.
-    const [hx, hy, hz] = [p[at]! - head[0]! - 0.08, p[at + 1]! - head[1]!, p[at + 2]! - head[2]!];
-    const out = 0.2 / (hypot(hx, hy, hz) + 1e-6);
-    if (hypot(hx + 0.08, hy, hz) < 0.2) for (const [k, off] of [hx, hy, hz].entries()) p[at + k]! = head[k]! + off * out;
+    const [hx, hy, hz] = [p[at]! - head[0]!, p[at + 1]! - head[1]!, p[at + 2]! - head[2]!];
+    const deep = 0.2 - hypot(hx, hy, hz);
+    if (deep > 0) {
+      // It slips off to the side it hangs on, the more the deeper it is: all at once would throw it across the throat.
+      const aside = hx - min(0.08, deep);
+      const out = 0.2 / (hypot(aside, hy, hz) + 1e-6);
+      for (const [k, off] of [aside, hy, hz].entries()) p[at + k]! = head[k]! + off * out;
+    }
+    for (const k of [0, 1]) {
+      const [a, b] = [arm[k]!, arm[k + 1]!];
+      const [wx, wy, wz] = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
+      const [px, py, pz] = [p[at]! - a[0]!, p[at + 1]! - a[1]!, p[at + 2]! - a[2]!];
+      const along = max(0, min(1, (px * wx + py * wy + pz * wz) / (wx * wx + wy * wy + wz * wz)));
+      const [x, y, z] = [px - wx * along, py - wy * along, pz - wz * along];
+      const far = hypot(x, y, z) + 1e-6;
+      if (far >= ARM) continue;
+      // No faster than that, or an arm that swings would crack it like a whip.
+      const by = min(ARM - far, 1.8 * t) / far;
+      for (const [k, off] of [x, y, z].entries()) p[at + k]! += off * by;
+    }
     const c = BONE.chest * 12;
     const m = (k: number): number => bones[c + k]!;
     // The place as the chest that stands straight has it.

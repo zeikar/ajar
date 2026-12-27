@@ -1,17 +1,12 @@
 import * as THREE from 'three';
 import type { Someone } from '../sim/someone';
 import type { Vec } from '../sim/world';
-import { BONE, JOINT, LIMB, limb, put } from './bones';
+import { BONE, ease, JOINT, LIMB, limb, mix, put } from './bones';
 import { hanging, LINKS, ROUND, ROWS, WAIST } from './cloth';
 import { Bearing } from './posture';
 import type { Look } from './surfaces';
 
 const { sin, cos, min, max, hypot, abs, PI, floor } = Math;
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-const ease = (from: number, to: number, x: number): number => {
-  const t = min(1, max(0, (x - from) / (to - from)));
-  return t * t * (3 - 2 * t);
-};
 /** How much there is of a bump at `at`, that wide, at `x`. */
 const bump = (x: number, at: number, wide: number): number => Math.exp(-(((x - at) / wide) ** 2));
 
@@ -260,6 +255,16 @@ function dress(pattern: Pattern, marks: Marks): void {
     hold,
   });
   marks.rim = pattern.add({ rows: rim.length, points: 2, at: () => [0, 0, 0], colour: () => dim(COLOUR.coat, 0.95), hold });
+  // Closed at the waist, or whoever looks up under the coat would see the sky through it.
+  pattern.add({
+    rows: 4,
+    points: 24,
+    round: true,
+    inside: true,
+    at: (v, u) => [-sin(2 * PI * u) * 0.132 * cos((v * PI) / 2), WAIST + 0.05 * sin((v * PI) / 2), 0.012 - cos(2 * PI * u) * 0.108 * cos((v * PI) / 2)],
+    colour: () => dim(COLOUR.lining, 0.3),
+    hold,
+  });
   for (const side of [1, 0] as const) {
     // The hem of the armhole.
     pattern.add({
@@ -269,11 +274,11 @@ function dress(pattern: Pattern, marks: Marks): void {
       at: (v, u) => {
         const [a, b] = [-2 * PI * v, 2 * PI * u];
         const far = 1 + cos(b) * 0.12;
-        const [y, z] = [1.362 + cos(a) * far * 0.056, 0.013 + sin(a) * far * 0.056];
+        const [y, z] = [1.335 + cos(a) * far * 0.056, 0.013 + sin(a) * far * 0.056];
         return [beside(y, z) + 0.001 + sin(b) * 0.007, y, z];
       },
       colour: () => dim(COLOUR.lining, 0.9),
-      hold: () => [BONE.chest, limb(LIMB.arm, side), 0.35],
+      hold: () => [BONE.chest, limb(LIMB.arm, side), 0.6],
     }, !side);
   }
 }
@@ -346,7 +351,7 @@ function scarf(pattern: Pattern, marks: Marks): void {
     });
   };
   wrap(0.12, 0.1, 1.43, 0.036, 0.05, 0.041, 0.4, 0.1);
-  wrap(0.094, 0.084, 1.487, 0.034, 0.04, 0.036, 3.2, 0.6);
+  wrap(0.094, 0.084, 1.48, 0.034, 0.042, 0.044, 3.2, 0.4);
   marks.tail = pattern.add({
     ...TAIL,
     round: true,
@@ -375,6 +380,7 @@ function trousers(pattern: Pattern, side: 0 | 1): void {
 
 /** Slices of a boot from the top of its shaft to the toe: the height and depth of its front, those of its back, and half its width. */
 const BOOT = [
+  [0.16, -0.03, 0.16, 0.036, 0.03],
   [0.23, -0.047, 0.23, 0.052, 0.047],
   [0.266, -0.053, 0.266, 0.058, 0.054],
   [0.268, -0.058, 0.268, 0.062, 0.058],
@@ -793,18 +799,14 @@ export class Posture extends Bearing {
 
 /** The body of somebody as Three.js draws it: its origin is between the feet, and it looks towards -z. */
 export class Figure {
-  readonly object = new THREE.Group();
-  private readonly mesh: THREE.Mesh;
+  readonly object: THREE.Mesh;
 
   constructor(look: (of: Look) => THREE.Material) {
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), pattern.groups.map((g) => look(g.look)));
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    // Its shape is another one in every picture, and as with everything else nothing should be left to load when it comes into sight.
-    this.mesh.frustumCulled = false;
-    this.object.add(this.mesh);
+    this.object = new THREE.Mesh(new THREE.BufferGeometry(), pattern.groups.map((g) => look(g.look)));
+    this.object.castShadow = this.object.receiveShadow = true;
   }
 
   hold({ flesh }: Posture): void {
-    this.mesh.geometry = flesh.geometry;
+    this.object.geometry = flesh.geometry;
   }
 }

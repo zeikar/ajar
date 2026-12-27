@@ -2,16 +2,11 @@ import * as THREE from 'three';
 import type { Someone } from '../sim/someone';
 import type { World } from '../sim/world';
 import { EARTH, minus, turn } from '../sim/world';
-import { BONE, EACH, JOINT, LIMB, limb } from './bones';
+import { BONE, EACH, ease, JOINT, LIMB, limb, mix } from './bones';
 import { Coat, Tail } from './cloth';
 
 const { sin, cos, min, max, abs, hypot, exp, sqrt, PI, sign, floor, atan2, round } = Math;
 const clamp = (x: number, low = 0, high = 1): number => min(high, max(low, x));
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-const ease = (from: number, to: number, x: number): number => {
-  const t = clamp((x - from) / (to - from));
-  return t * t * (3 - 2 * t);
-};
 const wrap = (x: number): number => x - floor(x);
 /** The share of the way that is gone after `dt` at that many e-foldings a second. */
 const soon = (dt: number, rate: number): number => 1 - exp(-dt * rate);
@@ -129,7 +124,7 @@ export class Bearing {
   /** How far hips and chest are turned from the look. */
   private hips = 0;
   private chest = 0;
-  /** How much of a walk there is, of a run, of being in the air, of a fall, and of waving, each from 0 to 1. */
+  /** How much of a walk there is, of being in the air, of a fall, and of waving, each from 0 to 1. */
   private walks = 0;
   private flies = 0;
   private falls = 0;
@@ -187,7 +182,7 @@ export class Bearing {
     this.aloft = !grounded;
     if (!grounded) this.float(v, dt);
     else if (speed > STILL) this.walk(v, speed, pace, light, heading, dt);
-    else this.settle(dt);
+    else this.settle(dt, round_);
     this.going = grounded && speed > STILL;
     this.pose(eye.pitch, v, speed, pace, body.waving, heading, dt);
     this.coat.follow(this.bones, this.legs, v, this.before, this.weight, round_, this.time, dt);
@@ -324,7 +319,7 @@ export class Bearing {
   }
 
   /** On the spot: both feet come down, and then go one after the other to where they belong. */
-  private settle(dt: number): void {
+  private settle(dt: number, round: number): void {
     const [a, b] = this.feet;
     const hips = this.following ? 0 : this.hips;
     const off = (f: Foot): number => {
@@ -332,7 +327,8 @@ export class Bearing {
       return hypot(f.at.x - x, f.at.z - z) + 0.2 * abs(f.yaw - yaw);
     };
     if (a.down && b.down) {
-      const worse = off(a) > off(b) ? a : b;
+      // Of two that are about as far off, the one on the side it turns to goes first, or it would step on the other.
+      const worse = (this.following && abs(off(a) - off(b)) < 0.12 ? a.yaw + b.yaw < 0 : off(a) > off(b)) ? a : b;
       if (off(worse) > (this.following ? 0.02 : 0.07)) worse.lift(0);
     }
     for (const foot of this.feet) {
@@ -342,7 +338,8 @@ export class Bearing {
         continue;
       }
       if (this.going) foot.lift(0);
-      foot.begun += dt / 0.34;
+      // Whoever turns fast steps faster, or the foot that stands would be left behind.
+      foot.begun += (dt + 0.35 * abs(round)) / 0.34;
       const s = clamp(foot.begun);
       const [x, z, yaw] = this.place(foot, hips);
       const t = ease(0, 1, s);
@@ -353,7 +350,7 @@ export class Bearing {
       if (s < 1) continue;
       foot.down = true;
       foot.at.set(x, 0, z);
-      this.footfall = this.going ? 0.3 : 0.1;
+      this.footfall = 0.1;
     }
   }
 
