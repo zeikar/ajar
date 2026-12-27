@@ -2,7 +2,7 @@ import type { Box, Doorway, Stuff, Vec, World } from './world';
 import { add, box, minus, turn } from './world';
 
 /**
- * The hole you walk through. It is higher than anybody jumps from its sill, even in the low world, or a jump towards
+ * The hole you walk through. It is higher than anybody jumps from its sill, in any world, or a jump towards
  * the door would end on top of the leaf or the frame instead of behind it.
  */
 export const OPENING = { width: 1.5, height: 2.9 };

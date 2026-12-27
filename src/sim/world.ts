@@ -11,7 +11,11 @@ export interface Box {
   throws?: Throw;
 }
 
-/** What a pad does to whoever comes over it: off they go along one axis, the way they were going, that fast. Without `up` they stay on the ground. */
+/**
+ * What a pad does to whoever comes over it: off they go along one axis, that fast. Without `up` they stay on the ground,
+ * and go on the way they were going. With it they fly, and only those who go the way that `ahead` says: the others would
+ * go up in the middle of a road, into an arch.
+ */
 export interface Throw {
   axis: 0 | 2;
   ahead: number;
@@ -32,10 +36,12 @@ export interface World {
   name: 'plaza' | 'low' | 'neon';
   /** Metres per second squared. */
   gravity: number;
+  /** Metres per second off the ground, where feet push off harder than they do anywhere else. */
+  jump?: number;
   /** Where running builds up: the speed of the first steps and the most there is, in metres per second, and how much is gained in a second. */
   run?: { from: number; top: number; gain: number };
   /** Where a fall runs backwards, up to where you were before it: once you are that far down, or have come down on that. */
-  rewind?: { below: number; on: Stuff };
+  rewind?: { below: number; on?: Stuff };
   solids: readonly Box[];
   doorways: readonly Doorway[];
 }

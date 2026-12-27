@@ -48,7 +48,7 @@ export function skyline(): Box[] {
 }
 
 /** Higher than a pad throws anyone, in metres. */
-const BEYOND = 8;
+const BEYOND = 10;
 
 /**
  * Lines of light round some of the roofs that nobody gets onto: on the others it would look as if they held you. They

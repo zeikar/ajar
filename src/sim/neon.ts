@@ -51,7 +51,7 @@ interface Road {
   to: number;
   middle: number;
   y: number;
-  /** Where they stand along it. The arches stand clear of the road, and whoever runs can't run into one. */
+  /** Where they stand along it. The arches stand clear of the road and of where the pads throw people, so nobody runs or flies into one. */
   arches?: readonly number[];
   /** Plates that make you faster. */
   dashes?: readonly number[];
@@ -105,17 +105,30 @@ const ways: Box[] = [
   ...floor(START, 0, edges(START).slice(0, 3)),
   box('tower', [0.3, FOOT, -17.7], [15.7, -THICK, 7.7]),
   ...road({ axis: 0, from: 16, to: 70, middle: 0, y: 0, arches: [19, 36, 58], dashes: [26, 47] }),
-  ...road({ axis: 0, from: 77, to: 124, middle: 0, y: 0, arches: [92, 112], dashes: [99], leaps: [{ at: 118, ahead: 24, up: 11 }] }),
-  ...roof(EAST, UP, [{ of: 'pad', area: [147, -3, 151, 3], throws: { axis: 0, ahead: 24, up: 6 } }]),
+  ...road({ axis: 0, from: 77, to: 124, middle: 0, y: 0, arches: [92, 106], dashes: [99], leaps: [{ at: 118, ahead: 24, up: 11 }] }),
+  ...roof(EAST, UP, [{ of: 'pad', area: [147, -3, 151, 3], throws: { axis: 0, ahead: -24, up: 6 } }]),
   ...road({ axis: 2, from: 12, to: 65, middle: 180, y: UP, arches: [15, 34, 54], dashes: [24, 44] }),
   ...roof(SOUTH, UP),
-  ...road({ axis: 0, from: 110, to: 160, middle: 88, y: UP, arches: [156, 136, 116], dashes: [144, 125] }),
+  ...road({ axis: 0, from: 110, to: 160, middle: 88, y: UP, arches: [156, 140], dashes: [144, 125] }),
   ...road({ axis: 0, from: 28, to: 100, middle: 88, y: 0, arches: [88, 62, 36], dashes: [70, 48], leaps: [{ at: 95, ahead: 24, up: 11 }] }),
   ...roof(WEST, 0),
   ...road({ axis: 2, from: 14, to: 64, middle: 8, y: 0, arches: [60, 40, 20], dashes: [49, 30] }),
 ];
 
-/** Where nothing may stand: the ways, the gaps between them, and a little to either side. */
+/**
+ * Towers right behind the roofs at the corners, higher than anyone gets. A jump at full speed is longer than a roof, so
+ * they stop whoever comes flying in. The first road ends without one, to leave the view open.
+ */
+const stops: Box[] = ([
+  [0.3, -21, 16, -18],
+  [146, -15, 200, -12],
+  [200, 72, 203, 104],
+  [160, 104, 200, 107],
+  [-16, 104, 22, 107],
+  [-19, 72, -16, 104],
+] as Area[]).map(([x0, z0, x1, z1]) => box('tower', [x0, FOOT, z0], [x1, 22, z1]));
+
+/** Where nothing else may stand: the ways, the gaps between them, and a little to either side. */
 const clear: Area[] = [
   [-16, -21, 18, 11],
   [0, -5, 200, 5],
@@ -158,6 +171,8 @@ function towers(): Box[] {
 export const neon: World = {
   name: 'neon',
   gravity: EARTH,
+  // 2.5 m up, and over 20 m far at full speed.
+  jump: 7,
   run: { from: 6, top: 17, gain: 5 },
   rewind: { below: -24, on: 'tower' },
   doorways: [neonDoorway],
@@ -168,6 +183,7 @@ export const neon: World = {
     boxAt(neonDoorway, 'tower', [-HOLE - LAP, OPENING.height + 0.05, -14], [HOLE + LAP, 38, 0]),
     boxAt(neonDoorway, 'tower', [-HOLE - LAP, FOOT, -14], [HOLE + LAP, OPENING.height + 0.05 + LAP, -1.3]),
     ...ways,
+    ...stops,
     ...towers(),
   ],
 };

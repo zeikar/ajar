@@ -9,7 +9,7 @@ export const DT = 1 / 120;
 export const BODY = { radius: 0.3, height: 1.75, eye: 1.62 };
 /** Metres per second. */
 const WALK = 3.6;
-/** Off the ground, about 0.45 m up on the plaza and 2.75 m in the low world. */
+/** Off the ground, about 0.45 m up on the plaza and 2.75 m in the low world. A world may have a harder one of its own. */
 export const JUMP = 3;
 /** Feet push off with what weight gives them, so with less gravity it takes longer to get going and to stop. */
 const GRIP = 3;
@@ -17,8 +17,8 @@ const GRIP = 3;
 const SLIDE = 0.8;
 /** Metres per second squared that a body can steer with in the air. */
 const AIR = 3;
-/** How high above a pad it still gets hold of a body, in metres: higher than a jump, so that nobody misses it for joy. */
-const REACH = 0.6;
+/** How high above a pad it still gets hold of a body, in metres: higher than any jump there, so that nobody misses it for joy. */
+const REACH = 2.6;
 /**
  * In steps. `runUp` is how long before a fall it leads back to, so that there is a run-up for the next try. For the last
  * `slow` of them it goes back no faster than it came.
@@ -92,6 +92,8 @@ export class Sim {
   private readonly trail: { at: Vec; on: boolean }[] = [];
   /** Whether it is on its way back from a fall. */
   rewinding = false;
+  /** Whether a pad has hold of it. */
+  thrown = false;
 
   constructor(
     readonly worlds: readonly World[],
@@ -146,13 +148,15 @@ export class Sim {
     this.turn(look);
     this.was = was;
     this.time += DT;
+    this.thrown = false;
     if (this.rewinding) return this.goBack();
     this.push(walk);
-    if (jump && body.on) body.velocity = [body.velocity[0], JUMP, body.velocity[2]];
+    if (jump && body.on) body.velocity = [body.velocity[0], body.world.jump ?? JUMP, body.velocity[2]];
     this.moveAcross();
     this.cross();
     this.moveUpOrDown();
-    this.remember(this.throw());
+    this.throw();
+    this.remember();
   }
 
   /** Between two steps, as for `eye`, the seconds since the start. */
@@ -205,6 +209,9 @@ export class Sim {
         const [ox, oz] = hit.out;
         x += ox * hit.depth;
         z += oz * hit.depth;
+        // In the air, what only the head meets holds it up until it has come down below, and then it goes on as fast: under
+        // the wall over a door, say.
+        if (!body.on && b.min[1] > y) continue;
         const into = Math.min(0, vx * ox + vz * oz);
         vx -= into * ox;
         vz -= into * oz;
@@ -250,9 +257,8 @@ export class Sim {
   }
 
   /** Pads send off whoever comes over them. */
-  private throw(): boolean {
+  private throw(): void {
     const body = this.body;
-    let thrown = false;
     const [x, y, z] = body.at;
     for (const { min, max, throws } of body.world.solids) {
       if (!throws || x < min[0] || x > max[0] || z < min[2] || z > max[2] || y < max[1] - SKIN || y > max[1] + REACH) continue;
@@ -260,22 +266,22 @@ export class Sim {
       const v = body.velocity;
       // From standing it is where you look.
       const way = Math.abs(v[axis]) > 0.5 ? v[axis] : turn([0, 0, -1], body.yaw)[axis];
-      const along = Math.sign(way) * ahead;
+      if (up && way * ahead <= 0) continue;
+      const along = up ? ahead : Math.sign(way) * ahead;
       body.velocity = [axis === 0 ? along : 0, up ?? v[1], axis === 2 ? along : 0];
       if (up) body.on = null;
-      thrown = true;
+      this.thrown = true;
     }
-    return thrown;
   }
 
-  private remember(thrown: boolean): void {
+  private remember(): void {
     const { at, on, world } = this.body;
     const { trail } = this;
     if (!world.rewind) return;
     const fell = on === world.rewind.on || at[1] < world.rewind.below;
-    const held = on !== null && !fell && !thrown;
+    const held = on !== null && !fell && !this.thrown;
     trail.push({ at, on: held });
-    // It starts on ground that holds, so that a fall leads back neither into the one before nor onto a pad.
+    // It starts on ground that holds, so that a fall leads back neither into the one before nor to where a pad throws.
     if (held) while (trail.length > REWIND.runUp || !trail[0]!.on) trail.shift();
     this.rewinding = fell;
   }

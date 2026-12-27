@@ -14,8 +14,6 @@ const SPLIT = { marble: 0.5, rock: 0.5, splash: 0.6, land: 0.6, dash: 1, gate: 0
 type Hit = keyof typeof SPLIT;
 
 const footfalls: Partial<Record<Stuff, Hit>> = { rock: 'rock', ledge: 'rock', cliff: 'rock', pool: 'splash' };
-/** Metres per second that nobody gains between two pictures by running or by a jump (`JUMP`): a pad did it, or a fall turned back. */
-const THROWN = 3;
 /** Metres from the door at which half of the other world is heard of what is heard on the sill. */
 const EARSHOT = 1.8;
 
@@ -45,7 +43,7 @@ export class Sound implements View {
   private readonly wind = this.context.createGain();
   private readonly hits = new Map<Hit, AudioBuffer>();
   private last = -1;
-  private was: { eye: Pose; speed: number } | null = null;
+  private was: { eye: Pose; hurled: boolean } | null = null;
 
   constructor() {
     this.out.gain.value = 0;
@@ -95,10 +93,11 @@ export class Sound implements View {
     this.set(this.wind.gain, 1.1 * gait.wind ** 1.3);
 
     const { was } = this;
-    const speed = Math.hypot(...sim.body.velocity);
-    this.was = { eye, speed };
+    // By a pad, or back from a fall. Both last longer than a picture.
+    const hurled = sim.thrown || sim.rewinding;
+    this.was = { eye, hurled };
     if (was?.eye.world === eye.world) {
-      if (speed - was.speed > THROWN) this.hit('dash', 0.8);
+      if (hurled && !was.hurled) this.hit('dash', 0.8);
       if (eye.world.solids.some((b) => b.of === 'neon' && b.min[1] > eye.at[1] && passes(b, was.eye.at, eye.at))) this.hit('gate', 0.3 + 0.5 * gait.wind);
     }
 

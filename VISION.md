@@ -26,7 +26,7 @@ There is nothing to win.
 First person, keyboard and mouse, one page. A plaza and two doors:
 
 - **The low world.** Night, islands of rock, a sixth of the gravity. A jump you know from the plaza carries you across a gap.
-- **The neon run.** A city at night, and roads of black glass between its towers. Whoever keeps running gets faster and faster, and the faster, the further a jump goes. Lit plates throw you from roof to roof, and a fall runs backwards.
+- **The neon run.** A city at night, and roads of black glass between its towers. Jumps go high over your head, and whoever keeps running gets faster and faster, and jumps the further for it. Lit plates throw you from roof to roof, and a fall runs backwards.
 
 One changes what you weigh and the other how fast you are, so both are felt in the first step, before anything is explained.
 

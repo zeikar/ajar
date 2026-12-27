@@ -58,6 +58,8 @@ function standing({ at: [x] }: Doorway): Box[] {
 export const plaza: World = {
   name: 'plaza',
   gravity: EARTH,
+  // Nobody jumps over the parapet from here, but whoever comes out of another world may bring the speed for it.
+  rewind: { below: -12 },
   doorways: [leftDoorway, rightDoorway],
   solids: [
     ...[leftDoorway, rightDoorway].flatMap(standing),
