@@ -114,14 +114,15 @@ export class Sound implements View {
     for (const [i, { body }] of sim.others.entries()) {
       const { footfall, landing } = postures[i]!;
       const loud = Math.max(footfall, landing);
-      const by = ways.find((w) => w.world === body.world);
-      if (!loud || (body.world !== eye.world && !by)) continue;
-      const here = by ? carry(by, eye) : eye;
+      const by = ways.findIndex((w) => w.world === body.world);
+      if (!loud || (body.world !== eye.world && by < 0)) continue;
+      const here = by < 0 ? eye : carry(ways[by]!, eye);
       const [x, y, z] = minus(body.at, here.at);
       const far = Math.hypot(x, y, z);
-      // How much of it comes through the door, and how clearly, is up to the room.
+      // What the door does to it is up to the room. How far away the door is has no say, for the steps have a distance of their own.
+      const near = by < 0 ? 1 : doors[by]![0];
       const side = turn([x, 0, z], -here.yaw)[0] / Math.max(1, far);
-      this.hit(footfalls[body.on ?? 'paving'] ?? 'marble', (0.6 * Math.min(1.5, loud)) / (1 + (far / 3) ** 2), side, this.rooms[body.world.name].loud);
+      this.hit(footfalls[body.on ?? 'paving'] ?? 'marble', (0.6 * Math.min(1.5, loud) * Math.sqrt((2 - near) / near)) / (1 + (far / 3) ** 2), side, this.rooms[body.world.name].loud);
     }
   }
 
@@ -153,7 +154,7 @@ export class Sound implements View {
     what.setTargetAtTime(to, this.context.currentTime, 0.05);
   }
 
-  private hit(of: Hit, loud: number, side = 0, to: AudioNode = this.out): void {
+  private hit(of: Hit, loud: number, side?: number, to: AudioNode = this.out): void {
     const buffer = this.hits.get(of);
     // While it is silent they would pile up, and all come at once when it isn't.
     if (!buffer || this.context.state !== 'running') return;
@@ -163,7 +164,9 @@ export class Sound implements View {
     if (which === this.last) which = (which + 1) % count;
     if (of !== 'land') this.last = which;
     const source = new AudioBufferSourceNode(this.context, { buffer, playbackRate: 0.94 + Math.random() * 0.12 });
-    source.connect(new GainNode(this.context, { gain: loud * (0.85 + Math.random() * 0.3) })).connect(new StereoPannerNode(this.context, { pan: side })).connect(to);
+    const heard = source.connect(new GainNode(this.context, { gain: loud * (0.85 + Math.random() * 0.3) }));
+    // Even in the middle a panner takes some of it away, so what is your own goes past it.
+    (side === undefined ? heard : heard.connect(new StereoPannerNode(this.context, { pan: side }))).connect(to);
     source.start(0, which * SPLIT[of], SPLIT[of]);
   }
 

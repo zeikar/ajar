@@ -141,6 +141,28 @@ it('comes home from wherever it ends up behind the doors', () => {
   }
 });
 
+it('comes home from the neon road also when it is pushed onto the plates', () => {
+  for (const z of [-1, 1]) {
+    for (let seed = 1; seed < 9; seed++) {
+      const sim = new Sim(worlds, doors, pose(neon, [100, 0, 0]), [pose(neon, [110, 0, z])]);
+      expect(live(sim, seed, 90, (one) => one.world === plaza), `${z}, ${seed}`).toBe(true);
+    }
+  }
+});
+
+it('comes home when it is pushed round the door', () => {
+  const sim = new Sim(worlds, doors, corner, [HOME]);
+  let [through, pushed] = [false, false];
+  expect(
+    live(sim, 3, 200, (one) => {
+      // Somebody pushes it off the sill and round the slab, just as it goes in.
+      if (!pushed && one.world === plaza && Math.abs(one.at[0]) > 2.7 && one.at[2] < 0.8) [pushed, one.at] = [true, [-4.9, 0, -0.9]];
+      through ||= pushed && one.world !== plaza;
+      return through && one.world === plaza;
+    }),
+  ).toBe(true);
+});
+
 it('gets past you when you stand in a doorway', () => {
   const places: [World, Vec][] = [[plaza, [-3, 0, 0.1]], [plaza, [-2.7, 0, 0.5]], [plaza, [-3, 0, 2.6]], [low, [-13.8, 0, 0]], [low, [-11.3, 0, 0]]];
   for (const [world, place] of places) {

@@ -246,9 +246,9 @@ export class WorldScene {
       // The first time everybody is drawn everywhere, if only far below everything, so that nothing is left to load.
       object.visible = here !== null || !this.shaded;
       object.position.set(...(here?.at.at ?? [0, -1e3, 0]));
+      figure.hold(posture);
       if (!here) continue;
       object.rotation.y = here.at.yaw;
-      figure.hold(posture);
       if (here.sill) cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...turn([0, 0, 1], here.sill.yaw)), new THREE.Vector3(...here.sill.at));
       else cut.set(new THREE.Vector3(0, 1, 0), 1e4);
     }

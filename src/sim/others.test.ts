@@ -52,6 +52,7 @@ it('two bodies in the same place push each other apart, and neither shuts the ot
   const behind = sim(pose(placedAt(leftDoorway, [0, 0, -1.4])), pose(placedAt(lowDoorway, [0, 0, 1.4]), 0, low));
   behind.step(still, still);
   expect(behind.body.at).toEqual(placedAt(leftDoorway, [0, 0, -1.4]));
+  expect(behind.others[0]!.body.at).toEqual(placedAt(lowDoorway, [0, 0, 1.4]));
 });
 
 it('somebody is seen in front of the eyes with nothing between, and heard close by', () => {
@@ -61,6 +62,8 @@ it('somebody is seen in front of the eyes with nothing between, and heard close 
   // Behind the slab of a door.
   expect(seen(pose([-3, 0, 9]), pose([-3, 0, -5]))).toBe(false);
   expect(seen(pose([0, 0, 9]), pose([-12, 0, 0], 0, low))).toBe(false);
+  // At the foot of the cliff.
+  expect(seen(pose([-10.6, 0, 4.2], 0, low), pose([-10.6, -9, 5.4], 0, low))).toBe(false);
 });
 
 it('a door opens for whoever is near it, on either side', () => {

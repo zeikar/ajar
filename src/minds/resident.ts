@@ -282,7 +282,8 @@ export class Resident implements Mind {
 
   private *runAlong(): Doing {
     const fast = this.some(15, 21);
-    const lane = this.oneOf([-LANE, LANE]);
+    // Begun anew on the way, it stays on its side, or it would run over the plates.
+    const lane = this.done ? Math.sign(this.now.at[2] || 1) * LANE : this.oneOf([-LANE, LANE]);
     if (!this.done && away(this.now.at, neonDoorway.at) < 3) {
       this.done = true;
       yield* this.walk([4, 0, 0], 1.6, { on: true });
@@ -330,7 +331,8 @@ export class Resident implements Mind {
       const ahead: Vec = [to[0] - at[0], 0, to[2] - at[2]];
       // It may be there to the hair.
       const far = across(ahead) || 1e-6;
-      if (far < (on ? Math.max(0.9, this.speed / 8) : 0.3) && stands && Math.abs(to[1] - at[1]) < 0.4) break;
+      // Through a door it is there only when it is in the other world, or it would be done with everything on this side of it.
+      if (!this.busy && far < (on ? Math.max(0.9, this.speed / 8) : 0.3) && stands && Math.abs(to[1] - at[1]) < 0.4) break;
       if (far < nearest - 0.2) [nearest, idle] = [far, 0];
       else if (stands) idle += DT;
       if (idle > PATIENCE) {

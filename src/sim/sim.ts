@@ -99,9 +99,9 @@ export class Sim implements Surroundings {
     const eye = who.eye(1).at;
     const seen = ({ body }: Someone): boolean => {
       if (body.world !== world) return false;
-      const [x, , z] = turn(minus(body.at, at), -yaw);
+      const [x, y, z] = turn(minus(body.at, at), -yaw);
       const far = Math.hypot(x, z);
-      return far < HEARD || (-z > ASIDE * far && inSight(this.solidsOf(world), eye, [body.at[0], body.at[1] + BODY.eye, body.at[2]]));
+      return Math.hypot(far, y) < HEARD || (-z > ASIDE * far && inSight(this.solidsOf(world), eye, [body.at[0], body.at[1] + BODY.eye, body.at[2]]));
     };
     return { at, yaw, pitch, stands: on !== null, doorways: world.doorways, others: [this.you, ...this.others].filter((o) => o !== who && seen(o)).map((o) => o.body) };
   }
@@ -120,7 +120,7 @@ export class Sim implements Surroundings {
     for (const { body: other } of all) {
       if (other === body) continue;
       // Also over a sill, or whoever comes through would be pushed straight back by somebody behind it. But not through the back of a door.
-      const way = this.waysOut(other.world).find((w) => w.world === body.world && seenFrom(w.there, body.at)[2] >= 0);
+      const way = this.waysOut(other.world).find((w) => w.world === body.world && seenFrom(w.there, body.at)[2] >= 0 && seenFrom(w.here, other.at)[2] >= 0);
       if (other.world !== body.world && !way) continue;
       const { at } = other.world === body.world ? other : carry(way!, other);
       const [x, y, z] = minus(body.at, at);
