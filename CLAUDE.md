@@ -10,7 +10,7 @@ The first version is built: **the plaza, two doors, the low-gravity world, and t
 - You walk through with no cut, no fade and no loading, and the rules change as you cross.
 - You can turn round, see the plaza through the door, and walk back.
 
-The user has walked through the first door twice and found it right. The neon run is the second world they picked: Bay One's workbench was to come here first, and they wanted something more thrilling. They haven't played it yet, so their reaction decides what comes next.
+The user has walked through the first door twice and found it right. The neon run is the second world they picked: Bay One's workbench was to come here first, and they wanted something more thrilling. They have played it and left it there for now. They asked for much higher jumps, which it has, and found that having to turn all the time spoils the running: going straight on like mad would be more fun than a lap. Whoever comes back to it starts with that.
 
 ## Commands
 
