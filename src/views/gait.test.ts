@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { Walker } from '../minds/walker';
 import { ajar, doors, worlds } from '../sim/ajar';
 import { low } from '../sim/low';
+import { neon } from '../sim/neon';
 import { plaza } from '../sim/plaza';
 import type { Intent } from '../sim/sim';
 import { Sim } from '../sim/sim';
@@ -70,4 +71,25 @@ it('a landing is heard once, bends the knees, and is soon over', () => {
   expect(lowest).toBeLessThan(-0.02);
   expect(lowest).toBeGreaterThan(-0.3);
   expect(Math.abs(gait.lift)).toBeLessThan(0.002);
+});
+
+/** Three seconds of running down the first road of the neon world. */
+function run(calm: boolean): { gait: Gait; feet: number; rush: number } {
+  const sim = new Sim(worlds, doors, { world: neon, at: [10, 0, 0], yaw: -Math.PI / 2, pitch: 0 });
+  const gait = new Gait(calm);
+  let [feet, rush] = [0, 0];
+  for (let i = 0; i < 3 * 60; i++) {
+    picture(sim, gait, () => ahead);
+    if (gait.footfall) feet++;
+    rush = Math.max(rush, gait.rush);
+  }
+  return { gait, feet, rush };
+}
+
+it('speed is felt, but the feet never drum, and a calm view stays as it is', () => {
+  const [full, calm] = [run(false), run(true)];
+  expect(full.rush).toBeGreaterThan(0.3);
+  expect(full.feet).toBeLessThanOrEqual(13);
+  expect(calm.rush).toBe(0);
+  expect(calm.gait.wind).toBeGreaterThan(0.3);
 });

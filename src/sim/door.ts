@@ -10,7 +10,7 @@ export const OPENING = { width: 1.5, height: 2.9 };
 export const FRAME = { depth: 0.12, width: 0.16 };
 /** Metres that floors and frames go on past the sill, so that no gap shows where two worlds meet. */
 export const SEAM = 0.03;
-export const LEAF = { thickness: 0.05, ajar: 0.8, open: Math.PI / 2 };
+export const LEAF = { thickness: 0.05, ajar: 1, open: Math.PI / 2 };
 /** Metres from the door at which the leaf starts to swing, and at which it stands wide open. */
 const SWING = { from: 5, to: 2.2 };
 

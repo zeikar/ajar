@@ -1,7 +1,7 @@
 import type { Pose } from '../sim/door';
 import { carry, leafAngle, LEAF, seenFrom } from '../sim/door';
 import type { Sim } from '../sim/sim';
-import type { Stuff, World } from '../sim/world';
+import type { Box, Stuff, Vec, World } from '../sim/world';
 import type { Gait } from './gait';
 import type { View } from './view';
 
@@ -10,10 +10,12 @@ const files = import.meta.glob<string>('./sounds/*.mp3', { query: '?url', import
 /** Sounds that go round and round. They last whole seconds, and their first half second comes again after that, so that the turn can be anywhere in it. */
 const ROUND = 0.25;
 /** Several of a kind in one file, one after the other, each that many seconds long. */
-const SPLIT = { marble: 0.5, rock: 0.5, splash: 0.6, land: 0.6 };
+const SPLIT = { marble: 0.5, rock: 0.5, splash: 0.6, land: 0.6, dash: 1, gate: 0.5 };
 type Hit = keyof typeof SPLIT;
 
 const footfalls: Partial<Record<Stuff, Hit>> = { rock: 'rock', ledge: 'rock', cliff: 'rock', pool: 'splash' };
+/** Metres per second that nobody gains between two pictures by running or by a jump (`JUMP`): a pad did it, or a fall turned back. */
+const THROWN = 3;
 /** Metres from the door at which half of the other world is heard of what is heard on the sill. */
 const EARSHOT = 1.8;
 
@@ -24,17 +26,26 @@ interface Room {
   side: StereoPannerNode;
 }
 
+/** Whether the way from one place to the other leads under a beam. */
+const passes = ({ min, max }: Box, a: Vec, b: Vec): boolean =>
+  ([[0, 2], [2, 0]] as const).some(
+    ([along, across]) => max[across] - min[across] > 1 && b[across] > min[across] && b[across] < max[across] && (a[along] - min[along]) * (b[along] - min[along]) < 0,
+  );
+
 /**
- * What you hear. Both worlds sound all the time. On the sill they are as loud and as clear as each other, whichever of
+ * What you hear. All worlds sound all the time. On the sill they are as loud and as clear as each other, whichever of
  * them you are in, so stepping through is as smooth for the ear as it is for the eye.
  */
 export class Sound implements View {
   private readonly context = new AudioContext();
   private readonly out = this.context.createGain();
-  private readonly rooms: Record<World['name'], Room> = { plaza: this.room(), low: this.room() };
+  private readonly rooms: Record<World['name'], Room> = { plaza: this.room(), low: this.room(), neon: this.room() };
   private readonly water = this.context.createGain();
+  /** The air in your ears. */
+  private readonly wind = this.context.createGain();
   private readonly hits = new Map<Hit, AudioBuffer>();
   private last = -1;
+  private was: { eye: Pose; speed: number } | null = null;
 
   constructor() {
     this.out.gain.value = 0;
@@ -42,9 +53,11 @@ export class Sound implements View {
     this.out.connect(this.context.destination);
     this.water.gain.value = 0;
     this.water.connect(this.rooms.plaza.loud);
-    void this.loop('plaza', this.rooms.plaza.loud);
-    void this.loop('low', this.rooms.low.loud);
+    this.wind.gain.value = 0;
+    this.wind.connect(this.out);
+    for (const [name, { loud }] of Object.entries(this.rooms)) void this.loop(name, loud);
     void this.loop('water', this.water);
+    void this.loop('wind', this.wind);
     for (const hit of Object.keys(SPLIT) as Hit[]) void this.load(hit).then((b) => b && this.hits.set(hit, b));
     document.addEventListener('visibilitychange', () => void (document.hidden ? this.context.suspend() : this.context.resume()));
   }
@@ -56,18 +69,38 @@ export class Sound implements View {
 
   show(sim: Sim, between: number, gait: Gait): void {
     const eye = sim.eye(between);
-    const [way] = sim.waysOut(eye.world);
-    for (const world of sim.worlds) {
-      const [near, open, side] = way ? this.throughDoor(eye, way.here) : [0, 0, 0];
-      const here = world === eye.world;
-      this.tune(this.rooms[world.name], here ? Math.sqrt(1 - near / 2) : Math.sqrt(near / 2) * open, here ? 1 : near * open, here ? 0 : side * (1 - near));
+    const ways = sim.waysOut(eye.world);
+    const doors = ways.map((way) => this.throughDoor(eye, way.here));
+    const nearest = Math.max(0, ...doors.map(([near]) => near));
+    this.tune(this.rooms[eye.world.name], Math.sqrt(1 - nearest / 2), 1, 0);
+    for (const [i, way] of ways.entries()) {
+      const [near, open, side] = doors[i]!;
+      this.tune(this.rooms[way.world.name], Math.sqrt(near / 2) * open, near * open, side * (1 - near));
+      // What comes in over there by the other doors is heard as well, but not much of it.
+      const there = carry(way, eye);
+      for (const next of sim.waysOut(way.world)) {
+        if (next.world === eye.world) continue;
+        const [far, ajar, to] = this.throughDoor(there, next.here);
+        this.tune(this.rooms[next.world.name], Math.sqrt(far / 2) * ajar * near, far * ajar * near, to * (1 - far));
+      }
     }
     const plaza = sim.worlds.find((w) => w.name === 'plaza')!;
-    const at = eye.world === plaza || !way ? eye.at : carry(way, eye).at;
+    const way = ways.find((w) => w.world === plaza);
+    const { at } = way ? carry(way, eye) : eye;
     const far = Math.min(
       ...plaza.solids.filter((b) => b.of === 'pool').map(({ min, max }) => Math.hypot(Math.max(min[0] - at[0], 0, at[0] - max[0]), Math.max(min[2] - at[2], 0, at[2] - max[2]))),
     );
     this.set(this.water.gain, 0.9 / (1 + (far / 2.2) ** 2));
+
+    this.set(this.wind.gain, 1.1 * gait.wind ** 1.3);
+
+    const { was } = this;
+    const speed = Math.hypot(...sim.body.velocity);
+    this.was = { eye, speed };
+    if (was?.eye.world === eye.world) {
+      if (speed - was.speed > THROWN) this.hit('dash', 0.8);
+      if (eye.world.solids.some((b) => b.of === 'neon' && b.min[1] > eye.at[1] && passes(b, was.eye.at, eye.at))) this.hit('gate', 0.3 + 0.5 * gait.wind);
+    }
 
     const of = footfalls[sim.body.on ?? 'paving'] ?? 'marble';
     if (gait.landing) {

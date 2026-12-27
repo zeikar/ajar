@@ -13,8 +13,17 @@ const WALK = 3.6;
 export const JUMP = 3;
 /** Feet push off with what weight gives them, so with less gravity it takes longer to get going and to stop. */
 const GRIP = 3;
+/** The same for feet that are faster than they can run here: they only slide. */
+const SLIDE = 0.8;
 /** Metres per second squared that a body can steer with in the air. */
 const AIR = 3;
+/** How high above a pad it still gets hold of a body, in metres: higher than a jump, so that nobody misses it for joy. */
+const REACH = 0.6;
+/**
+ * In steps. `runUp` is how long before a fall it leads back to, so that there is a run-up for the next try. For the last
+ * `slow` of them it goes back no faster than it came.
+ */
+const REWIND = { runUp: 0.7 / DT, slow: 0.5 / DT };
 const STEEPEST = Math.PI / 2 - 0.02;
 /** Closer than this counts as touching, not as being inside. */
 const SKIN = 1e-4;
@@ -79,6 +88,10 @@ export class Sim {
   private was: Pose;
   /** The way back, if the last step led through a door. */
   private back: Passage | null = null;
+  /** Where the body has been since a run-up ago, in a world where falls run backwards. */
+  private readonly trail: { at: Vec; on: boolean }[] = [];
+  /** Whether it is on its way back from a fall. */
+  rewinding = false;
 
   constructor(
     readonly worlds: readonly World[],
@@ -133,11 +146,13 @@ export class Sim {
     this.turn(look);
     this.was = was;
     this.time += DT;
+    if (this.rewinding) return this.goBack();
     this.push(walk);
     if (jump && body.on) body.velocity = [body.velocity[0], JUMP, body.velocity[2]];
     this.moveAcross();
     this.cross();
     this.moveUpOrDown();
+    this.remember(this.throw());
   }
 
   /** Between two steps, as for `eye`, the seconds since the start. */
@@ -160,14 +175,20 @@ export class Sim {
 
   private push(walk: Intent['walk']): void {
     const { velocity: v, on, yaw, world } = this.body;
-    const much = Math.max(1, Math.hypot(walk.right, walk.ahead));
-    const wish = turn([(walk.right / much) * WALK, 0, (-walk.ahead / much) * WALK], yaw);
+    const far = Math.hypot(walk.right, walk.ahead);
     // In the air nothing slows a body down but its own steering.
-    if (!on && wish[0] === 0 && wish[2] === 0) return;
-    const [dx, dz] = [wish[0] - v[0], wish[2] - v[2]];
-    const far = Math.hypot(dx, dz);
-    const most = (on ? GRIP * world.gravity : AIR) * DT;
-    const share = far > most ? most / far : 1;
+    if (!on && far === 0) return;
+    const { from, top, gain } = world.run ?? { from: WALK, top: WALK, gain: 0 };
+    const way = turn([walk.right / Math.max(1, far), 0, -walk.ahead / Math.max(1, far)], yaw);
+    /** How fast it is going the way it wants to go. */
+    const going = far && (v[0] * way[0] + v[2] * way[2]) / Math.min(1, far);
+    const pace = on ? Math.min(top, Math.max(from, going + gain * DT)) : Math.max(from, going);
+    const [dx, dz] = [way[0] * pace - v[0], way[2] * pace - v[2]];
+    const off = Math.hypot(dx, dz);
+    // A little over the top is only rounding.
+    const hold = Math.hypot(v[0], v[2]) > top + 0.01 ? SLIDE : GRIP;
+    const most = (on ? hold * world.gravity : AIR) * DT;
+    const share = off > most ? most / off : 1;
     this.body.velocity = [v[0] + dx * share, v[1], v[2] + dz * share];
   }
 
@@ -201,6 +222,7 @@ export class Sim {
     body.velocity = carryVelocity(through, body.velocity);
     this.was = carry(through, this.was);
     this.back = this.waysOut(body.world).find((p) => p.here === through.there)!;
+    this.trail.length = 0;
   }
 
   private moveUpOrDown(): void {
@@ -225,5 +247,47 @@ export class Sim {
     }
     body.at = [x, y, z];
     body.velocity = [body.velocity[0], rise, body.velocity[2]];
+  }
+
+  /** Pads send off whoever comes over them. */
+  private throw(): boolean {
+    const body = this.body;
+    let thrown = false;
+    const [x, y, z] = body.at;
+    for (const { min, max, throws } of body.world.solids) {
+      if (!throws || x < min[0] || x > max[0] || z < min[2] || z > max[2] || y < max[1] - SKIN || y > max[1] + REACH) continue;
+      const { axis, ahead, up } = throws;
+      const v = body.velocity;
+      // From standing it is where you look.
+      const way = Math.abs(v[axis]) > 0.5 ? v[axis] : turn([0, 0, -1], body.yaw)[axis];
+      const along = Math.sign(way) * ahead;
+      body.velocity = [axis === 0 ? along : 0, up ?? v[1], axis === 2 ? along : 0];
+      if (up) body.on = null;
+      thrown = true;
+    }
+    return thrown;
+  }
+
+  private remember(thrown: boolean): void {
+    const { at, on, world } = this.body;
+    const { trail } = this;
+    if (!world.rewind) return;
+    const fell = on === world.rewind.on || at[1] < world.rewind.below;
+    const held = on !== null && !fell && !thrown;
+    trail.push({ at, on: held });
+    // It starts on ground that holds, so that a fall leads back neither into the one before nor onto a pad.
+    if (held) while (trail.length > REWIND.runUp || !trail[0]!.on) trail.shift();
+    this.rewinding = fell;
+  }
+
+  /** The way it came, faster, and without anything that could be in the way. */
+  private goBack(): void {
+    const { body, trail } = this;
+    trail.length = Math.max(1, trail.length - (trail.length > REWIND.slow ? 2 : 1));
+    const { at } = trail.at(-1)!;
+    this.rewinding = trail.length > 1;
+    body.velocity = this.rewinding ? [(at[0] - body.at[0]) / DT, (at[1] - body.at[1]) / DT, (at[2] - body.at[2]) / DT] : [0, 0, 0];
+    body.at = at;
+    body.on = null;
   }
 }

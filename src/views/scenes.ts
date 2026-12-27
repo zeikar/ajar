@@ -1,26 +1,57 @@
 import * as THREE from 'three';
 import type { Door, Passage } from '../sim/door';
 import { FRAME, frame, LEAF, OPENING } from '../sim/door';
-import type { Box, Doorway, World } from '../sim/world';
+import type { Box, Doorway, Stuff, World } from '../sim/world';
 import { turn } from '../sim/world';
 import { LIGHTS, skyBall, stars } from './air';
 import { boxesShape } from './boxes';
-import { city, crags, islands, mist, motes, trees, water } from './scenery';
+import { beacon, blocks, city, crags, islands, mist, motes, outlines, skyline, trees, water } from './scenery';
 import type { Look, Setting } from './surfaces';
 import { surface } from './surfaces';
 
 /** How far behind an opening its mask reaches. It only has to be more than the near plane, for an eye right on the threshold. */
 const MASK = 0.3;
 
+/** Paints nothing and hides what is behind it. Nothing cuts it, not even the floor when everything is seen from below. */
+const unseen = (side: THREE.Side): THREE.Material =>
+  new THREE.ShaderMaterial({
+    colorWrite: false,
+    side,
+    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+  });
+
 /** The inside of a shallow box behind the opening. It paints nothing, but whatever is behind it isn't painted either, so what was there before stays: the other world. */
 function mask(): THREE.Mesh {
   // A hair smaller than the opening, so that it lies inside the bit of frame and floor that goes on past the sill.
   const geometry = new THREE.BoxGeometry(OPENING.width - 0.002, OPENING.height - 0.002, MASK);
   geometry.translate(0, OPENING.height / 2, -MASK / 2);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.BackSide }));
+  const mesh = new THREE.Mesh(geometry, unseen(THREE.BackSide));
   mesh.renderOrder = -1;
   return mesh;
 }
+
+/** Everything round an opening. It paints nothing either, and nothing behind it is painted: through a door you see its own world and no other's. */
+function blind(): THREE.Mesh {
+  // A little larger than the opening, so that the frame covers its edge.
+  const [half, top, far] = [OPENING.width / 2 + 0.03, OPENING.height + 0.03, 500];
+  const hole = new THREE.Path([[-half, -0.03], [half, -0.03], [half, top], [-half, top]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const shape = new THREE.Shape([[-far, -far], [far, -far], [far, far], [-far, far]].map(([x, y]) => new THREE.Vector2(x, y)));
+  shape.holes.push(hole);
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), unseen(THREE.DoubleSide));
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
+/** What is drawn in another way than as the boxes that stand for it. */
+const drawnApart: readonly Stuff[] = ['bark', 'leaves', 'tower'];
+/** The mist at a door, by the world it is in and the one behind. */
+const mists: Record<string, THREE.Color> = {
+  'plaza low': new THREE.Color(0.62, 0.74, 1),
+  'low plaza': new THREE.Color(0.30, 0.36, 0.52),
+  'plaza neon': new THREE.Color(1, 0.42, 0.78),
+  'neon plaza': new THREE.Color(0.42, 0.12, 0.34),
+};
 
 /** Sun or moon, with a shadow that covers so many metres each way round the middle. */
 function light(of: World['name'], reach: number, middle: readonly [number, number, number]): THREE.Object3D[] {
@@ -47,44 +78,47 @@ export class WorldScene {
   private readonly looks = new Map<Look, THREE.Material>();
   /** What the mirrors are part of. It is below everything they mirror. */
   private readonly ground: THREE.Object3D[] = [];
-  private readonly masks = new Map<Doorway, THREE.Mesh>();
+  private readonly masks = new Map<Doorway, { hole: THREE.Mesh; blind: THREE.Mesh }>();
   private readonly leaves: { door: Door; hinge: THREE.Group }[] = [];
   private shaded = false;
 
-  constructor(world: World, [way]: readonly Passage[], renderer: THREE.WebGLRenderer) {
+  constructor(private readonly world: World, ways: readonly Passage[], renderer: THREE.WebGLRenderer) {
     const { name } = world;
     this.setting = {
       time: { value: 0 },
       mirror: { value: null },
       size: { value: new THREE.Vector2(1, 1) },
-      toDoor: { value: new THREE.Matrix4() },
-      beamFrom: { value: new THREE.Vector3(0, 0, 1) },
-      beamWay: { value: new THREE.Vector3(0, 0, -1) },
-      beamColour: { value: new THREE.Color(0) },
+      level: { value: 0 },
+      polish: { value: 1 },
+      toDoor: { value: [] },
+      beamFrom: { value: [] },
+      beamWay: { value: [] },
+      beamColour: { value: [] },
+      leaf: { value: [] },
       opening: { value: new THREE.Vector2(OPENING.width, OPENING.height) },
-      leaf: { value: new THREE.Vector4(1e3, 1e3, 0, 1) },
     };
-    this.polished = world.solids.some((b) => b.of === 'paving');
+    this.polished = world.solids.some((b) => b.of === 'paving' || b.of === 'glass');
     const ball = skyBall(name, this.setting.time);
     this.sky.add(ball);
     this.light(renderer, ball);
     if (name === 'low') this.sky.add(stars());
+    if (name === 'neon') this.sky.add(stars(0.3), beacon());
     this.scene.add(this.sky);
 
-    // Trees are drawn as trees, not as what stands for them.
-    const boxes = [...world.solids, ...world.doorways.flatMap(frame)].filter((b) => b.of !== 'bark' && b.of !== 'leaves');
+    const boxes = [...world.solids, ...world.doorways.flatMap(frame)].filter((b) => !drawnApart.includes(b.of));
     const rocks = crags(boxes, world.doorways[0]!.at);
     for (const of of new Set(boxes.map((b) => b.of))) {
       const mesh = this.add(of, boxesShape(of, boxes, of === 'rock' || of === 'ledge' || of === 'cliff' ? rocks : undefined));
-      if (of === 'paving' || of === 'pool' || of === 'light') this.ground.push(mesh);
+      if (of === 'paving' || of === 'pool' || of === 'light' || of === 'glass') this.ground.push(mesh);
     }
     if (name === 'plaza') this.furnish(world.solids);
+    else if (name === 'neon') this.build(world.solids.filter((b) => b.of === 'tower'));
     else {
       this.scene.add(...light(name, 50, [-2, -3, 2]));
       this.add('cliff', islands()).castShadow = false;
       this.scene.add(motes(this.setting.time, [-13, 0.2, -9], [8, 6, 9], 260, new THREE.Color(0.7, 1.1, 2)));
     }
-    if (way) this.hangDoor(way);
+    for (const way of ways) this.hangDoor(way);
     // Everything is drawn once at the start, so that nothing is left to load when you turn round or step through.
     this.scene.traverse((o) => (o.frustumCulled = false));
   }
@@ -104,6 +138,17 @@ export class WorldScene {
     this.scene.add(motes(this.setting.time, [-9, 0.3, 0.4], [9, 4, 14], 220, new THREE.Color(1.6, 1.2, 0.7)));
   }
 
+  private build(near: readonly Box[]): void {
+    const { towards, colour, strength } = LIGHTS.neon;
+    // Without a shadow: it is a wide light, and what it falls on is black.
+    const lamp = new THREE.DirectionalLight(colour, strength);
+    lamp.position.copy(towards);
+    const all = [...near, ...skyline()];
+    this.add('tower', blocks(all));
+    this.add('neon', outlines(all));
+    this.scene.add(lamp, motes(this.setting.time, [0, 0.2, -5], [90, 7, 5], 420, new THREE.Color(2.4, 0.5, 1.5)));
+  }
+
   /** What comes from the sky all round, taken from the sky itself, without the sun, which has a light of its own. */
   private light(renderer: THREE.WebGLRenderer, ball: ReturnType<typeof skyBall>): void {
     const from = new THREE.PMREMGenerator(renderer);
@@ -112,20 +157,20 @@ export class WorldScene {
     disc.value = 0;
     alone.add(ball);
     this.scene.environment = from.fromScene(alone, 0.02, 1, 1000).texture;
-    this.scene.environmentIntensity = this.polished ? 0.8 : 0.75;
+    this.scene.environmentIntensity = { plaza: 0.8, low: 0.75, neon: 1 }[this.world.name];
     disc.value = 1;
     this.sky.add(ball);
     from.dispose();
   }
 
-  private look(of: Look, world: World['name']): THREE.Material {
+  private look(of: Look): THREE.Material {
     let look = this.looks.get(of);
-    if (!look) this.looks.set(of, (look = surface(of, world, this.setting)));
+    if (!look) this.looks.set(of, (look = surface(of, this.world.name, this.setting)));
     return look;
   }
 
   private add(of: Look, shape: THREE.BufferGeometry, to: THREE.Object3D = this.scene): THREE.Mesh {
-    const mesh = new THREE.Mesh(shape, this.look(of, this.polished ? 'plaza' : 'low'));
+    const mesh = new THREE.Mesh(shape, this.look(of));
     mesh.castShadow = mesh.receiveShadow = true;
     to.add(mesh);
     return mesh;
@@ -136,19 +181,20 @@ export class WorldScene {
     side.position.set(...here.at);
     side.rotation.y = here.yaw;
     side.updateMatrixWorld();
-    const hole = mask();
-    this.masks.set(here, hole);
-    side.add(hole, mist(this.setting.time, here === door.inner ? 1 : -1, beyond.name === 'low' ? new THREE.Color(0.62, 0.74, 1) : new THREE.Color(0.30, 0.36, 0.52)));
+    const cover = { hole: mask(), blind: blind() };
+    this.masks.set(here, cover);
+    side.add(cover.hole, cover.blind, mist(this.setting.time, here === door.inner ? 1 : -1, mists[`${this.world.name} ${beyond.name}`]!));
     this.scene.add(side);
 
     // The other world's light, told as this side of the door would.
     const { towards, colour, strength, through } = LIGHTS[beyond.name];
     const round = there.yaw - here.yaw + Math.PI;
     const from = turn(towards.toArray(), -round);
-    this.setting.toDoor.value.copy(side.matrixWorld).invert();
-    this.setting.beamFrom.value.set(...from);
-    this.setting.beamWay.value.set(...turn(from, -here.yaw));
-    this.setting.beamColour.value.copy(colour).multiplyScalar(strength * through);
+    this.setting.toDoor.value.push(side.matrixWorld.clone().invert());
+    this.setting.beamFrom.value.push(new THREE.Vector3(...from));
+    this.setting.beamWay.value.push(new THREE.Vector3(...turn(from, -here.yaw)));
+    this.setting.beamColour.value.push(colour.clone().multiplyScalar(strength * through));
+    this.setting.leaf.value.push(new THREE.Vector4());
 
     const hinge = new THREE.Group();
     this.leaves.push({ door, hinge });
@@ -165,27 +211,39 @@ export class WorldScene {
     this.shaded = true;
     this.setting.time.value = time;
     this.sky.position.copy(eye);
-    for (const { door, hinge } of this.leaves) {
+    for (const [i, { door, hinge }] of this.leaves.entries()) {
       const angle = angleOf(door);
       // Three.js turns +x towards -z. In the outer world nothing hangs on it.
       if (hinge.children.length && hinge.rotation.y !== -angle) moved = true;
       hinge.rotation.y = -angle;
       // The leaf is in the inner world. Seen from the outer one it stands behind the opening, half a turn round.
       const s = this.masks.has(door.inner) ? 1 : -1;
-      this.setting.leaf.value.set((-s * OPENING.width) / 2, s * FRAME.depth, s * Math.cos(angle) * OPENING.width, s * Math.sin(angle) * OPENING.width);
+      this.setting.leaf.value[i]!.set((-s * OPENING.width) / 2, s * FRAME.depth, s * Math.cos(angle) * OPENING.width, s * Math.sin(angle) * OPENING.width);
     }
     return moved;
   }
 
   /** What the polished floor shows, and the size of the picture it is part of. Without one, the ground is left out. */
-  reflect(mirror: THREE.Texture | null, size: THREE.Vector2): void {
+  reflect(mirror: THREE.Texture | null, size: THREE.Vector2, level: number, polish: number): void {
+    this.setting.level.value = level;
+    this.setting.polish.value = polish;
     this.setting.mirror.value = mirror;
     this.setting.size.value.copy(size);
     for (const part of this.ground) part.visible = mirror !== null;
   }
 
-  /** Through that doorway you look into this world, so nothing is cut out there. */
-  lookInThrough(doorway: Doorway | null): void {
-    for (const [d, hole] of this.masks) hole.visible = d !== doorway;
+  /**
+   * Through that doorway you look into this world, so nothing is cut out there, but everything round it is. In the
+   * picture from below the floor every opening goes on as far down as it goes up: what a floor behind a door mirrors is
+   * seen past under its sill.
+   */
+  lookInThrough(doorway: Doorway | null, fromBelow: boolean): void {
+    for (const [d, { hole, blind }] of this.masks) {
+      hole.visible = !(blind.visible = d === doorway);
+      for (const mesh of [hole, blind]) {
+        mesh.scale.y = fromBelow ? 2 : 1;
+        mesh.position.y = fromBelow ? -OPENING.height : 0;
+      }
+    }
   }
 }

@@ -17,6 +17,10 @@ import type { View } from './view';
 const NEAR = 0.04;
 /** The most pixels drawn at once. More than that is not seen any more, only paid for. */
 const MOST = 3.2e6;
+/** Degrees that the view is high, and how many more it gets at full speed. */
+const VIEW = { high: 75, more: 20 };
+/** Seconds until a floor at another height is polished again. */
+const POLISH = 0.35;
 
 /** Part of the window, in shares of it from the left and the bottom. */
 interface Part {
@@ -26,21 +30,21 @@ interface Part {
   height: number;
 }
 
-/** The same picture upside down, as a floor at 0 would show it: seen from as far below. */
-const below = ({ world, at: [x, y, z], yaw, pitch }: Pose): Pose => ({ world, at: [x, -y, z], yaw, pitch: -pitch });
+/** The same picture upside down, as a floor at that height would show it: seen from as far below. */
+const below = ({ world, at: [x, y, z], yaw, pitch }: Pose, level: number): Pose => ({ world, at: [x, 2 * level - y, z], yaw, pitch: -pitch });
 
 /**
  * What you see, drawn with Three.js.
  *
- * The world behind the door is drawn first, from where the eye would be over there. Then the world the eye is in goes on
- * top, everywhere but in the opening. Both are drawn the same way at the same size, so it makes no difference to the
+ * The world behind each door is drawn first, from where the eye would be over there. Then the world the eye is in goes on
+ * top, everywhere but in the openings. All are drawn the same way at the same size, so it makes no difference to the
  * picture which of them you are in, and that is why stepping through shows nothing. What is done to the picture as a
- * whole, such as bloom, comes after both are in it.
+ * whole, such as bloom, comes after all are in it.
  */
 export class Picture implements View {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
-  private readonly camera = new THREE.PerspectiveCamera(75, 1, NEAR, 1000);
+  private readonly camera = new THREE.PerspectiveCamera(VIEW.high, 1, NEAR, 1000);
   private readonly scenes: Map<World, WorldScene>;
   /** Cuts away what stands between the far eye and its door, and what is under the floor for the mirror. Both stay on when there is nothing to cut, because Three.js builds other shaders without them. */
   private readonly cut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e4);
@@ -55,6 +59,9 @@ export class Picture implements View {
   readonly sharpness = new Sharpness();
   private first = true;
   private now: { sim: Sim; eye: Pose; time: number } | null = null;
+  /** The height that everything is mirrored at: that of the floor you are on, or were last. */
+  private level = 0;
+  private polishedAt = -Infinity;
 
   constructor(canvas: HTMLCanvasElement, sim: Sim) {
     const { renderer } = (this.renderer = new THREE.WebGLRenderer({ canvas })) && this;
@@ -82,28 +89,37 @@ export class Picture implements View {
     this.composer.addPass(new OutputPass());
   }
 
-  show(sim: Sim, between: number, { lift }: Gait): void {
+  show(sim: Sim, between: number, { lift, rush }: Gait): void {
+    this.camera.fov = VIEW.high + VIEW.more * rush;
     this.fit();
     const eye = sim.eye(between);
     // Up is up on both sides of a door, so it doesn't matter which side this is added on.
     this.now = { sim, eye: { ...eye, at: add(eye.at, [0, lift, 0]) }, time: sim.timeOf(between) };
+    this.stepOnto(sim);
     this.composer.render();
     this.first = false;
   }
 
+  /** Only the neon world has polished floors at more than one height. */
+  private stepOnto({ body: { world, on, at } }: Sim): void {
+    const level = world.name !== 'neon' ? 0 : on && on !== 'tower' ? at[1] : this.level;
+    if (level === this.level) return;
+    this.level = level;
+    this.polishedAt = this.now!.time;
+  }
+
   private worlds(to: THREE.WebGLRenderTarget): void {
     const { sim, eye } = this.now!;
-    // One door in each world so far. With more, each world behind one has to be kept to its own opening.
-    const [way] = sim.waysOut(eye.world);
-    const part = way ? this.partOf(eye, way) : null;
-    const ahead = part && { eye: carry(way!, eye), behind: way!.there, part };
     this.renderer.setRenderTarget(this.mirror);
     this.renderer.clear();
-    this.floor.constant = -0.002;
-    if (this.scenes.get(eye.world)!.polished) this.both(below(eye), null);
-    else if (ahead && this.scenes.get(ahead.eye.world)!.polished) {
-      // The floor mirrors what is as far above the middle of the picture as it is below.
-      this.draw(below(ahead.eye), ahead.behind, { ...part, y: 1 - part.y - part.height }, null);
+    this.floor.constant = -this.level - 0.002;
+    if (this.scenes.get(eye.world)!.polished) this.both(below(eye, this.level), null);
+    else {
+      for (const way of sim.waysOut(eye.world)) {
+        const part = this.scenes.get(way.world)!.polished && this.partOf(eye, way);
+        // The floor mirrors what is as far above the middle of the picture as it is below.
+        if (part) this.draw(below(carry(way, eye), this.level), way, { ...part, y: 1 - part.y - part.height }, null);
+      }
     }
     this.floor.constant = 1e4;
     this.renderer.setRenderTarget(to);
@@ -111,28 +127,31 @@ export class Picture implements View {
     this.both(eye, this.mirror.texture);
   }
 
-  /** The world behind the door, and on top of it the one the eye is in. */
+  /** The worlds behind the doors, and on top of them the one the eye is in. */
   private both(eye: Pose, mirror: THREE.Texture | null): void {
-    const [way] = this.now!.sim.waysOut(eye.world);
-    const part = way && this.partOf(eye, way);
-    if (part) {
-      this.draw(carry(way, eye), way.there, part, mirror);
+    const far = ({ here: { at } }: Passage): number => Math.hypot(at[0] - eye.at[0], at[2] - eye.at[2]);
+    // The nearest last: on its sill the eye is so close to what keeps the others to their openings that it sees past that.
+    for (const way of [...this.now!.sim.waysOut(eye.world)].sort((a, b) => far(b) - far(a))) {
+      const part = this.partOf(eye, way, mirror === null);
+      if (!part) continue;
+      this.draw(carry(way, eye), way, part, mirror);
       this.renderer.clearDepth();
     }
     this.draw(eye, null, WHOLE, mirror);
   }
 
-  /** `behind` is the doorway that the eye looks in through, if it isn't in that world itself. */
-  private draw(eye: Pose, behind: Doorway | null, part: Part, mirror: THREE.Texture | null): void {
+  /** `through` is the way that the eye looks in, if it isn't in that world itself. */
+  private draw(eye: Pose, through: Passage | null, part: Part, mirror: THREE.Texture | null): void {
     const { sim, time } = this.now!;
     const world = this.scenes.get(eye.world)!;
     this.aim(eye);
     const ways = sim.waysOut(eye.world);
     // The leaf goes by the real eye. The one below the floor is further from it.
-    const { at } = this.now!.eye.world === eye.world ? this.now!.eye : carry(sim.waysOut(this.now!.eye.world)[0]!, this.now!.eye);
+    const { at } = through ? carry(through, this.now!.eye) : this.now!.eye;
+    const behind: Doorway | undefined = through?.there;
     this.renderer.shadowMap.needsUpdate = world.ready(time, this.camera.position, (door) => leafAngle(ways.find((w) => w.door === door)!.here, at));
-    world.lookInThrough(behind);
-    world.reflect(mirror, this.size);
+    world.lookInThrough(behind ?? null, mirror === null);
+    world.reflect(mirror, this.size, this.level, Math.min(1, (time - this.polishedAt) / POLISH));
     if (behind) this.cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...turn([0, 0, 1], behind.yaw)), new THREE.Vector3(...placedAt(behind, [0, 0, -SEAM * 0.8])));
     else this.cut.set(new THREE.Vector3(0, 1, 0), 1e4);
     const target = this.renderer.getRenderTarget()!;
@@ -151,18 +170,19 @@ export class Picture implements View {
   }
 
   /** Where in the window the opening is, a little larger, or null if it is out of sight. The first time it is everywhere, so that everything gets loaded. */
-  private partOf(eye: Pose, { here }: Passage): Part | null {
+  private partOf(eye: Pose, { here }: Passage, fromBelow = false): Part | null {
     if (this.first) return WHOLE;
     this.aim(eye);
     const half = OPENING.width / 2;
-    const corners = [[-half, 0], [half, 0], [half, OPENING.height], [-half, OPENING.height]].map(([x, y]) =>
+    const low = fromBelow ? -OPENING.height : 0;
+    const corners = [[-half, low], [half, low], [half, OPENING.height], [-half, OPENING.height]].map(([x, y]) =>
       new THREE.Vector3(...placedAt(here, [x!, y!, 0])).applyMatrix4(this.camera.matrixWorldInverse),
     );
-    const before = seenFrom(here, eye.at)[2];
+    const [aside, , before] = seenFrom(here, eye.at);
     // The frame hides it from behind.
     if (before < 0) return null;
     // On the sill it can be all round the eye without any of its corners in front.
-    if (before < 0.2) return WHOLE;
+    if (before < 0.2 && Math.abs(aside) < OPENING.width) return WHOLE;
     if (corners.every((c) => c.z > -NEAR)) return null;
     if (corners.some((c) => c.z > -NEAR)) return WHOLE;
     const seen = corners.map((c) => c.applyMatrix4(this.camera.projectionMatrix));
@@ -177,6 +197,8 @@ export class Picture implements View {
   private fit(): void {
     const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(MOST / (w * h))) * this.sharpness.share;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
     if (this.size.x === Math.floor(w * ratio) && this.size.y === Math.floor(h * ratio)) return;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
@@ -184,8 +206,6 @@ export class Picture implements View {
     this.composer.setSize(w, h);
     this.renderer.getDrawingBufferSize(this.size);
     this.mirror.setSize(Math.ceil(this.size.x / 2), Math.ceil(this.size.y / 2));
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
   }
 }
 

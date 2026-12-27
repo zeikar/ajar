@@ -1,20 +1,13 @@
 import * as THREE from 'three';
 import { OPENING } from '../sim/door';
 import type { Box, Vec } from '../sim/world';
-import { box } from '../sim/world';
+import { box, shaken } from '../sim/world';
 import { NOISE } from './air';
 import type { Warp } from './boxes';
 import { Triangles } from './boxes';
 
 // What only the picture has: nobody can get there or bump into it.
 
-/** From 0 to 1, by any numbers, the same every time. */
-export function shaken(...by: number[]): number {
-  let sum = 0;
-  for (const n of by) sum = Math.imul(sum ^ Math.round(n * 1000), 0x5bd1e995) ^ (sum >>> 13);
-  sum = Math.imul(sum ^ (sum >>> 15), 0x2c1b3c6d);
-  return ((sum ^ (sum >>> 14)) >>> 0) / 2 ** 32;
-}
 const between = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** A box without a bottom, since nobody sees one from the terrace unless it hangs overhead. */
@@ -26,6 +19,67 @@ function block(to: Triangles, { min: a, max: b }: Pick<Box, 'min' | 'max'>): voi
   quad([a[0], a[1], a[2]], [a[0], a[1], b[2]], [a[0], b[1], b[2]], [a[0], b[1], a[2]]);
   quad([a[0], b[1], b[2]], [b[0], b[1], b[2]], [b[0], b[1], a[2]], [a[0], b[1], a[2]]);
   quad([a[0], a[1], a[2]], [b[0], a[1], a[2]], [b[0], a[1], b[2]], [a[0], a[1], b[2]]);
+}
+
+/** Boxes as they are, for what stands so far from any door that a pixel left open where two of them meet shows only the sky. */
+export function blocks(boxes: readonly Box[]): THREE.BufferGeometry {
+  const to = new Triangles();
+  for (const b of boxes) block(to, b);
+  return to.geometry();
+}
+
+/** The rest of the city that never sleeps, further off than anybody gets. */
+export function skyline(): Box[] {
+  const all: Box[] = [];
+  for (const [ring, [far, count]] of ([[215, 22], [290, 30], [390, 38], [520, 46]] as const).entries()) {
+    for (let i = 0; i < count; i++) {
+      const round = ((i + 0.6 * shaken(ring, i, 11)) / count) * 2 * Math.PI;
+      const off = far * between(0.9, 1.1, shaken(ring, i, 12));
+      const [x, z] = [95 + Math.cos(round) * off, 42 + Math.sin(round) * off];
+      const [w, d] = [between(9, 17, shaken(ring, i, 13)) * (1 + ring * 0.25), between(9, 17, shaken(ring, i, 14)) * (1 + ring * 0.25)];
+      // Low where the tower of light stands.
+      const inTheWay = x > 95 && Math.abs(z) < 0.16 * x + 20;
+      const high = inTheWay ? between(-24, 4, shaken(ring, i, 15)) : between(-10, 60 + 32 * ring, shaken(ring, i, 15) ** 1.6);
+      all.push(box('tower', [x - w, -90, z - d], [x + w, high, z + d]));
+      if (!inTheWay) all.push(box('tower', [x - w * 0.6, high, z - d * 0.6], [x + w * 0.5, high + between(8, 30, shaken(ring, i, 16)), z + d * 0.6]));
+    }
+  }
+  return all;
+}
+
+/** Higher than a pad throws anyone, in metres. */
+const BEYOND = 8;
+
+/**
+ * Lines of light round some of the roofs that nobody gets onto: on the others it would look as if they held you. They
+ * are thicker the further off they are, or they would come and go between the pixels.
+ */
+export function outlines(boxes: readonly Box[]): THREE.BufferGeometry {
+  const to = new Triangles();
+  for (const { min: a, max: b } of boxes) {
+    if (b[1] < BEYOND || shaken(a[0], a[2], b[1]) < 0.45) continue;
+    const t = 0.09 + 0.0011 * Math.hypot((a[0] + b[0]) / 2 - 95, (a[2] + b[2]) / 2 - 42);
+    const [low, high] = [b[1] - t, b[1] + t];
+    for (const x of [a[0], b[0]]) block(to, { min: [x - t, low, a[2] - t], max: [x + t, high, b[2] + t] });
+    for (const z of [a[2], b[2]]) block(to, { min: [a[0] + t, low, z - t], max: [b[0] - t, high, z + t] });
+  }
+  return to.geometry();
+}
+
+/** The tower of light that the first road leads to. It stands in the sky, so nobody gets nearer. */
+export function beacon(): THREE.Mesh {
+  const to = new Triangles();
+  for (const [half, from, high] of [[46, -140, 40], [34, 40, 95], [25, 95, 145], [16, 145, 185], [8, 185, 215]] as const) block(to, { min: [700 - half, from, -half], max: [700 + half, high, half] });
+  const geometry = to.geometry();
+  const at = geometry.getAttribute('position');
+  const colours = new Float32Array(at.count * 3);
+  // It comes out of the haze.
+  for (let i = 0; i < at.count; i++) new THREE.Color(0.16, 0.022, 0.16).lerp(new THREE.Color(1.9, 0.85, 1.5), Math.min(1, Math.max(0, (at.getY(i) + 20) / 170))).toArray(colours, i * 3);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  // After the sky, which knows nothing of how far off things are.
+  mesh.renderOrder = 2;
+  return mesh;
 }
 
 /** Where every tower's foot is. The haze hides it. */

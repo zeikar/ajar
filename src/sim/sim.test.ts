@@ -4,7 +4,8 @@ import { ajar, doors, worlds } from './ajar';
 import type { Pose } from './door';
 import { carry, carryVelocity, FRAME, frame, goesThrough, leafAngle, LEAF, OPENING, placedAt, SEAM, seenFrom } from './door';
 import { low, lowDoorway } from './low';
-import { plaza, plazaDoorway } from './plaza';
+import { neon, neonDoorway } from './neon';
+import { leftDoorway as plazaDoorway, plaza } from './plaza';
 import type { Intent } from './sim';
 import { BODY, DT, JUMP, Sim } from './sim';
 import type { Doorway, Vec, World } from './world';
@@ -35,13 +36,13 @@ it('a walker goes through every door and back, again and again, and its eye neve
   const walker = new Walker();
   const been: World[] = [plaza];
   let eye = sim.eye(1);
-  for (let i = 0; i < 60 / DT && been.length < 7; i++) {
+  for (let i = 0; i < 60 / DT && been.length < 9; i++) {
     const { velocity, world } = sim.body;
     sim.step(walker.think(sim.senses()));
     if (sim.body.world !== world) {
       been.push(sim.body.world);
       // As fast as before and the same way, told as the other world tells it.
-      const carried = carryVelocity(sim.waysOut(world)[0]!, velocity);
+      const carried = carryVelocity(sim.waysOut(world).find((w) => w.world === sim.body.world)!, velocity);
       expect(across(velocity)).toBeGreaterThan(3);
       expect(Math.hypot(sim.body.velocity[0] - carried[0], sim.body.velocity[2] - carried[2])).toBeLessThan(0.3);
       expect(sim.body.at[1]).toBeCloseTo(0, 3);
@@ -54,14 +55,14 @@ it('a walker goes through every door and back, again and again, and its eye neve
       eye = next;
     }
   }
-  expect(been).toEqual([plaza, low, plaza, low, plaza, low, plaza]);
+  expect(been).toEqual([plaza, low, plaza, neon, plaza, low, plaza, neon, plaza]);
 });
 
 it('through a door and back again is where you were', () => {
   const sim = ajar();
   const [way] = sim.waysOut(plaza);
   const [back] = sim.waysOut(low);
-  const pose: Pose = { world: plaza, at: [0.3, 1.6, 1], yaw: 0.4, pitch: 0.1 };
+  const pose: Pose = { world: plaza, at: placedAt(plazaDoorway, [0.3, 1.6, 1]), yaw: 0.4, pitch: 0.1 };
   const there = carry(way!, pose);
   expect(there.world).toBe(low);
   // To the right of the door as you face it on the plaza is to its left from the far side.
@@ -99,7 +100,7 @@ it('the same jump goes six times as high on a sixth of the gravity', () => {
 });
 
 it('a jump through the door changes weight in the air', () => {
-  const sim = at(plaza, [0, 0, 1.2]);
+  const sim = at(plaza, placedAt(plazaDoorway, [0, 0, 1.2]));
   // Up to speed, then off the ground just before the sill.
   until(sim, () => sim.body.at[2] <= 0.4);
   sim.step({ ...ahead, jump: true });
@@ -203,6 +204,126 @@ it('whoever falls to the bottom can climb out again, to the door', () => {
   }
   for (let i = 0; i < 10 / DT && sim.body.world === low; i++) sim.step(walkTo([-15, 0, 0], sim.body.at, sim.body.yaw));
   expect(sim.body.world).toBe(plaza);
+});
+
+/** Whether there is ground to run on under a place, or right before it. */
+const ground = ([x, y, z]: Vec): boolean => neon.solids.some((b) => b.of !== 'tower' && b.min[0] <= x && b.max[0] >= x && b.min[2] <= z && b.max[2] >= z && Math.abs(b.max[1] - y) < 0.01);
+
+/** Runs from place to place and jumps where the ground ends. */
+function run(sim: Sim, goals: readonly [number, number][]): number {
+  let [steps, fastest] = [0, 0];
+  for (const [x, z] of goals) {
+    const off = (): number => Math.hypot(sim.body.at[0] - x, sim.body.at[2] - z);
+    while (off() > 2 && sim.body.world === neon) {
+      const { at: here, velocity: v, yaw } = sim.body;
+      const { look, walk } = walkTo([x, 0, z], here, yaw);
+      const speed = across(v);
+      fastest = Math.max(fastest, speed);
+      const edge = sim.body.on !== null && speed > 1 && !ground([here[0] + (v[0] / speed) * 0.4, here[1], here[2] + (v[2] / speed) * 0.4]);
+      sim.step({ look, walk, jump: edge });
+      expect(sim.body.at[1], `on the way to ${x}, ${z}, at ${sim.body.at}`).toBeGreaterThan(-3);
+      expect(steps++, `${x}, ${z}`).toBeLessThan(90 / DT);
+      // Nobody takes a corner at full speed. Whoever slides past walks back.
+      if (off() <= 2) for (; across(sim.body.velocity) > 1; steps++) sim.step(still);
+    }
+  }
+  return fastest;
+}
+
+it('the neon ways lead round and home again, in both directions, for whoever runs and jumps', () => {
+  const round: [number, number][] = [[180, 0], [180, 88], [8, 88], [8, 0]];
+  for (const goals of [round, [[8, 88], [180, 88], [180, 0], [165, 0], [8, 0]] as [number, number][]]) {
+    const sim = at(neon, [8, 0, 0], -Math.PI / 2);
+    expect(run(sim, goals)).toBeGreaterThan(24);
+    for (let i = 0; i < 20 / DT && sim.body.world === neon; i++) sim.step(walkTo(seenFrom(neonDoorway, sim.body.at)[2] > 3 ? [3, 0, 0] : [-1, 0, 0], sim.body.at, sim.body.yaw));
+    expect(sim.body.world).toBe(plaza);
+  }
+});
+
+it('whoever keeps running in the neon world gets faster and jumps further, and comes out on the plaza as fast', () => {
+  const sim = at(neon, [40, 0, 0], Math.PI / 2);
+  // Past the plates, which are only in the middle of the road.
+  sim.body.at = [40, 0, 2];
+  const { from, top } = neon.run!;
+  const speeds = [0.3, 1, 2].map((seconds, i, all) => {
+    for (let t = all[i - 1] ?? 0; t < seconds; t += DT) sim.step(ahead);
+    return across(sim.body.velocity);
+  });
+  expect(speeds[0]).toBeGreaterThan(from);
+  expect(speeds[1]).toBeGreaterThan(speeds[0]!);
+  expect(speeds[2]).toBeGreaterThan(speeds[1]!);
+  expect(speeds[2]).toBeLessThanOrEqual(top + 1e-6);
+  const fast = at(neon, [15, 0, 0], Math.PI / 2);
+  fast.body.velocity = [-top, 0, 0];
+  until(fast, () => fast.body.world === plaza);
+  expect(across(fast.body.velocity)).toBeGreaterThan(top - 0.1);
+  // There nobody can run like that, so it slides to a walk, before the parapet.
+  until(fast, () => across(fast.body.velocity) < 3.7);
+  expect(fast.body.at[2]).toBeGreaterThan(10);
+  expect(fast.body.at[2]).toBeLessThan(20);
+});
+
+it('a fall in the neon world runs backwards, without a jump, to where the run-up began', () => {
+  for (const [from, yaw] of [[[55, 0, 0], -Math.PI / 2], [[55, 0, 2], 0], [[10, 0, 0], Math.PI]] as [Vec, number][]) {
+    const sim = at(neon, from, yaw);
+    let [deepest, before] = [0, sim.eye(1)];
+    until(sim, () => {
+      deepest = Math.min(deepest, sim.body.at[1]);
+      const now = sim.eye(1);
+      expect(moved(sim, before, now)).toBeLessThan(0.7);
+      before = now;
+      return deepest < -20 && sim.body.on !== null;
+    }, () => (deepest < -20 ? still : ahead));
+    expect(sim.body.at[1]).toBe(0);
+    expect(sim.body.on).toBe('glass');
+    // Nothing is left of the speed, or it would go straight over the edge again.
+    expect(across(sim.body.velocity)).toBeLessThan(0.1);
+    expect(ground([sim.body.at[0] - Math.sin(yaw) * 2, 0, sim.body.at[2] - Math.cos(yaw) * 2])).toBe(true);
+  }
+});
+
+it('a pad throws whoever stands on it the way they look, and catches whoever jumps over it', () => {
+  for (const [yaw, way] of [[-Math.PI / 2, 1], [Math.PI / 2, -1]] as const) {
+    const sim = at(neon, [27.5, 0, 0], yaw);
+    sim.step(still);
+    expect(sim.body.velocity[0] * way).toBeGreaterThan(24);
+  }
+  const sim = at(neon, [24.5, 0, 0], -Math.PI / 2);
+  until(sim, () => sim.body.at[0] > 25.5);
+  until(sim, () => sim.body.at[0] > 28, () => ({ ...ahead, jump: true }));
+  expect(across(sim.body.velocity)).toBeGreaterThan(24);
+});
+
+it('nobody is let go on a pad after a fall, which would throw them off again', () => {
+  let falls = 0;
+  for (const { min, max, throws } of neon.solids) {
+    if (!throws || throws.up) continue;
+    for (const turned of [0, Math.PI]) {
+      for (const left of [0.1, 0.25, 0.5, 0.8]) {
+        const sim = at(neon, [(min[0] + max[0]) / 2, max[1], (min[2] + max[2]) / 2], turned - (throws.axis === 0 ? Math.PI / 2 : 0));
+        // Thrown, and then off to the side.
+        for (let i = 0; i < 0.15 / DT; i++) sim.step(ahead);
+        sim.turn({ left, up: 0 });
+        for (let i = 0; i < 4 / DT && !sim.rewinding; i++) sim.step(ahead);
+        if (!sim.rewinding) continue;
+        falls++;
+        until(sim, () => !sim.rewinding);
+        const here = sim.body.at;
+        for (let i = 0; i < 1 / DT; i++) sim.step(still);
+        expect(far(sim.body.at, here), `let go at ${here}`).toBeLessThan(0.1);
+      }
+    }
+  }
+  expect(falls).toBeGreaterThan(20);
+});
+
+it('a tower in the neon world holds nobody, and sends them back as a fall does', () => {
+  const sim = at(neon, [161.5, 4, 72.6], Math.PI / 2);
+  until(sim, () => sim.body.on === 'tower');
+  until(sim, () => !sim.rewinding, () => still);
+  sim.step(still);
+  expect(sim.body.at[1]).toBe(4);
+  expect(sim.body.on).not.toBe('tower');
 });
 
 it('nobody jumps off the plaza, whatever they climb first', () => {

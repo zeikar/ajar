@@ -3,12 +3,14 @@ import type { World } from '../sim/world';
 
 type Name = World['name'];
 
-/** Which way the sun of the plaza and the moon of the low world are. `through` is what is left of it in the other world, whose eyes are used to more or less light. */
+/** Which way the sun of the plaza, the moon of the low world and the bright tower of the neon one are. `through` is what is left of it in the other world, whose eyes are used to more or less light. */
 export const LIGHTS: Record<Name, { towards: THREE.Vector3; colour: THREE.Color; strength: number; through: number }> = {
   // Low, from behind your left shoulder as you face the door, so that it also falls in through the opening.
   plaza: { towards: new THREE.Vector3(-0.78, 0.56, 0.6).normalize(), colour: new THREE.Color(1, 0.76, 0.5), strength: 3.6, through: 1 },
   // Ahead and a little to the left of whoever steps out of the door.
   low: { towards: new THREE.Vector3(1, 0.32, -0.27).normalize(), colour: new THREE.Color(0.5, 0.68, 1), strength: 3, through: 0.4 },
+  // Straight ahead, at the end of the first road.
+  neon: { towards: new THREE.Vector3(1, 0.27, 0).normalize(), colour: new THREE.Color(1, 0.1, 0.5), strength: 1.6, through: 4 },
 };
 
 const glsl = (v: THREE.Vector3): string => `vec3(${v.toArray().map((n) => n.toFixed(5)).join(', ')})`;
@@ -55,6 +57,14 @@ const fades: Record<Name, { colour: string; everywhere: number; below: number; l
     below: 0.05,
     level: -6.5,
     rise: 1.6,
+  },
+  // The glow of the streets, brighter the further down you look.
+  neon: {
+    colour: 'mix(vec3(0.075, 0.018, 0.155), vec3(0.62, 0.045, 0.40), smoothstep(0.10, -0.45, dir.y))',
+    everywhere: 0.0021,
+    below: 0.05,
+    level: -27,
+    rise: 7,
   },
 };
 
@@ -134,6 +144,19 @@ vec3 sky(vec3 dir) {
   }
   return colour;
 }`,
+  neon: /* glsl */ `
+vec3 sky(vec3 dir) {
+  float up = max(dir.y, 0.0);
+  vec3 colour = mix(air(dir), vec3(0.008, 0.007, 0.040), 1.0 - exp(-up * 3.6));
+  // Thin clouds, lit from below.
+  vec2 p = dir.xz / (up + 0.22);
+  float cloud = smoothstep(0.42, 0.85, fbm(vec3(p.x * 0.7, p.y * 1.9, time * 0.01)));
+  colour += cloud * vec3(0.16, 0.020, 0.13) * smoothstep(0.02, 0.2, dir.y) * exp(-up * 2.0);
+  // What the tower of light does to the air round it.
+  float to = max(0.0, dot(dir, SUN));
+  colour += vec3(0.60, 0.10, 0.42) * (0.35 * pow(to, 14.0) + 0.7 * pow(to, 160.0));
+  return colour;
+}`,
 };
 
 /** The sky, as a ball that goes where the eye goes. Drawn behind everything else, and after it, so that only what is seen of it costs anything. */
@@ -164,8 +187,9 @@ void main() {
   return ball;
 }
 
-export function stars(): THREE.Points {
-  const COUNT = 1400;
+/** `much` is how many of them the lights of a city leave. */
+export function stars(much = 1): THREE.Points {
+  const COUNT = Math.round(1400 * much);
   const points = new Float32Array(COUNT * 3);
   const colours = new Float32Array(COUNT * 3);
   const shaken = (i: number, k: number): number => ((Math.sin((i + 1) * k) * 43758.5453) % 1 + 1) % 1;

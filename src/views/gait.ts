@@ -3,6 +3,10 @@ import { EARTH } from '../sim/world';
 
 /** Metres from one footfall to the next at a walk, with the weight you know. */
 const STRIDE = 1.5;
+/** The most footfalls in a second. Whoever is faster takes longer strides. */
+const CADENCE = 4;
+/** Metres per second from where on speed is felt, and at which it is all there is. */
+const RUSH = { from: 5, to: 27 };
 /** How high the head swings from step to step, in metres. */
 const SWING = 0.035;
 /** What a landing does to the knees: how stiff they are, and how soon they are still again. */
@@ -20,6 +24,10 @@ export class Gait {
   footfall = 0;
   /** The same for a landing. */
   landing = 0;
+  /** How fast it feels, from 0 at a walk to 1. The eye sees more to the sides for it. */
+  rush = 0;
+  /** The same for the ear, which nobody gets ill from, and which hears a fall too. */
+  wind = 0;
 
   private phase = 0;
   private long = STRIDE;
@@ -42,13 +50,17 @@ export class Gait {
     const light = Math.sqrt(EARTH / world.gravity);
     // The next steps are as long as the new weight makes them, not at once but within a second.
     this.long += (STRIDE * light - this.long) * Math.min(1, dt * 3);
+    const felt = (fast: number): number => Math.min(1, Math.max(0, (fast - RUSH.from) / (RUSH.to - RUSH.from)));
+    this.wind += (felt(Math.hypot(speed, v[1])) - this.wind) * Math.min(1, dt * 6);
+    this.rush = this.still ? 0 : this.rush + (felt(speed) - this.rush) * Math.min(1, dt * 4);
     this.pace += ((on ? Math.min(1, speed / 3) : 0) - this.pace) * Math.min(1, dt * 8);
 
     if (on) {
       const before = Math.floor(this.phase);
-      this.phase += (speed * dt) / this.long;
+      this.phase += (speed * dt) / Math.max(this.long, speed / CADENCE);
       if (Math.floor(this.phase) > before) this.footfall = 0.45 + 0.55 * Math.min(1, speed / 3.6);
-      if (this.falling > 1) {
+      // Whoever is taken back at once never lands.
+      if (this.falling > 1 && !sim.rewinding) {
         this.landing = this.falling / 3;
         this.sink.speed -= Math.min(2.2, this.falling * 0.42);
         this.phase = Math.floor(this.phase) + 0.02;

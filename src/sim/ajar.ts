@@ -1,10 +1,14 @@
 import type { Door } from './door';
 import { low, lowDoorway } from './low';
-import { plaza, plazaDoorway } from './plaza';
+import { neon, neonDoorway } from './neon';
+import { leftDoorway, plaza, rightDoorway } from './plaza';
 import { Sim } from './sim';
 
-export const worlds = [plaza, low];
-export const doors: Door[] = [{ outer: plazaDoorway, inner: lowDoorway }];
+export const worlds = [plaza, low, neon];
+export const doors: Door[] = [
+  { outer: leftDoorway, inner: lowDoorway },
+  { outer: rightDoorway, inner: neonDoorway },
+];
 
-/** Everything there is, with you on the plaza, a few steps before the door. */
-export const ajar = (): Sim => new Sim(worlds, doors, { world: plaza, at: [1.6, 0, 7.6], yaw: 0.17, pitch: 0.05 });
+/** Everything there is, with you on the plaza, a few steps before the doors. */
+export const ajar = (): Sim => new Sim(worlds, doors, { world: plaza, at: [1.8, 0, 8.4], yaw: 0.12, pitch: 0.05 });

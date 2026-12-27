@@ -4,13 +4,13 @@
 
 ## Where it stands
 
-The first cut is built, and it is smaller than the vision's first version: **the plaza, one door, and the low-gravity world**. What has to be right is the door:
+The first version is built: **the plaza, two doors, the low-gravity world, and the neon run**. What has to be right is the door:
 
 - The other world is visible through the gap, drawn live, and shifts correctly as you move.
-- You walk through with no cut, no fade and no loading, and gravity changes as you cross.
+- You walk through with no cut, no fade and no loading, and the rules change as you cross.
 - You can turn round, see the plaza through the door, and walk back.
 
-The user walked through it first as plain coloured boxes: it worked, and had no feeling to it. So it got its look, its sound and a body, from "The look" in `VISION.md`. They walked through it again and it was right, all but the trees, which have been redrawn since. So the second world (the bench) comes next.
+The user has walked through the first door twice and found it right. The neon run is the second world they picked: Bay One's workbench was to come here first, and they wanted something more thrilling. They haven't played it yet, so their reaction decides what comes next.
 
 ## Commands
 
@@ -40,14 +40,17 @@ How the door works:
 - A door is a doorway in each of two worlds, and going in at the front of one is coming out at the front of the other (`carry` in `src/sim/door.ts`). A world never knows where its doors lead.
 - Doorways turn by quarter turns only, because everything solid is a box square to the axes.
 - A world's floor and frame go `SEAM` past the sill and no further, and nothing solid stands in the first 0.3 m behind the opening, where it would show through the other world. A test checks both.
+- `Picture` draws each far world with everything round its opening hidden (`blind` in `src/views/scenes.ts`), the furthest door first. With the eye on a sill, the near plane cuts that hiding away, and whichever world comes last wins.
 - The opening is higher than a jump in the low world. Lower, and whoever comes home with a jump lands on the frame or the leaf.
-- `Picture` draws the far world first over the whole window, then the near one on top everywhere but in the opening. Both go through the same renderer, camera and shaders, so an eye a hair before the sill and a hair behind it gives the same picture. Anything done to only one of them would make crossing visible. Bloom and tone mapping come after both are in the picture.
+- `Picture` draws the far worlds first, then the near one on top everywhere but in the openings. All go through the same renderer, camera and shaders, so an eye a hair before the sill and a hair behind it gives the same picture. Anything done to only one of them would make crossing visible. Bloom and tone mapping come after all are in the picture.
 - The mouse turns the head with every picture (`Sim.turn`), not with the steps. Through the steps, a steady turn judders on screens whose frames don't fall in with them, such as 75 or 144 Hz.
 - The body crosses when its middle does, in a step. The eye is drawn between steps, so it can still be on the other side: ask `Sim.eye` which world it is in, never the body.
-- It draws one door per world. A second door on the plaza needs each far world kept to its own opening, a `beam` for each door in the shaders, and `Sound` taught to choose.
+- Worlds are drawn one door deep: what is behind the doors of a world behind a door is left out. That is enough while the doors of a world stand side by side and face the same way, so that none can be seen through another.
 - The light that falls through a door is worked out in the shaders (`beam` in `src/views/surfaces.ts`), from the other world's sun or moon, the opening and the leaf. A shadow map can't do it, since it knows only one world.
-- The polished floor and the water show a second picture, taken from below the floor (`below` in `src/views/picture.ts`), so whatever changes how a world is drawn has to work from there too. Everything that mirrors lies at a height of 0, or so little below it, as the water does, that nobody can tell.
-- `Gait` works out footfalls, the swing of the head and the give of the knees from what the sim says. The eye of the sim itself stays level.
+- The polished floor and the water show a second picture, taken from below the floor (`below` in `src/views/picture.ts`), so whatever changes how a world is drawn has to work from there too. That picture is good for one height: 0 on the plaza (the water lies so little below it that nobody can tell), and in the neon world that of the floor you are on, or were last (`stepOnto`). Floors at other heights show only the sky.
+- A world may have rules of its own beyond gravity: `run` (running builds up), `throws` on a box (a pad) and `rewind` (a fall runs backwards along `Sim.trail`, so there is no cut and nothing to bump into on the way). None of them names a world.
+- In the neon world only what is lit holds you. Whoever lands on a `tower` is taken back at once, so towers near the ways can be any height.
+- `Gait` works out footfalls, the swing of the head, the give of the knees and the rush of speed (a wider view, wind) from what the sim says. The eye of the sim itself stays level.
 
 The sounds in `src/views/sounds/` were made with Codex's Sound plugin. The loops last whole seconds and then go on for half a second with their own beginning, and `ROUND` in `src/views/sound.ts` counts on it. The footsteps are several in one file, evenly spaced (`SPLIT`).
 

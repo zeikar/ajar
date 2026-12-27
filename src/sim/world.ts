@@ -2,12 +2,20 @@
 export type Vec = readonly [number, number, number];
 
 /** What a box is made of. How that looks is up to whoever draws it. */
-export type Stuff = 'paving' | 'marble' | 'gold' | 'light' | 'pool' | 'bark' | 'leaves' | 'door' | 'rock' | 'ledge' | 'cliff';
+export type Stuff = 'paving' | 'marble' | 'gold' | 'light' | 'pool' | 'bark' | 'leaves' | 'door' | 'rock' | 'ledge' | 'cliff' | 'glass' | 'neon' | 'pad' | 'tower';
 
 export interface Box {
   min: Vec;
   max: Vec;
   of: Stuff;
+  throws?: Throw;
+}
+
+/** What a pad does to whoever comes over it: off they go along one axis, the way they were going, that fast. Without `up` they stay on the ground. */
+export interface Throw {
+  axis: 0 | 2;
+  ahead: number;
+  up?: number;
 }
 
 /**
@@ -21,9 +29,13 @@ export interface Doorway {
 
 /** A world is its rules and what is solid in it. It knows where its own doors stand, not where they lead. */
 export interface World {
-  name: 'plaza' | 'low';
+  name: 'plaza' | 'low' | 'neon';
   /** Metres per second squared. */
   gravity: number;
+  /** Where running builds up: the speed of the first steps and the most there is, in metres per second, and how much is gained in a second. */
+  run?: { from: number; top: number; gain: number };
+  /** Where a fall runs backwards, up to where you were before it: once you are that far down, or have come down on that. */
+  rewind?: { below: number; on: Stuff };
   solids: readonly Box[];
   doorways: readonly Doorway[];
 }
@@ -33,6 +45,14 @@ export const LAP = 0.05;
 
 /** Gravity as you know it, in metres per second squared. */
 export const EARTH = 9.81;
+
+/** From 0 to 1, by any numbers, the same every time. */
+export function shaken(...by: number[]): number {
+  let sum = 0;
+  for (const n of by) sum = Math.imul(sum ^ Math.round(n * 1000), 0x5bd1e995) ^ (sum >>> 13);
+  sum = Math.imul(sum ^ (sum >>> 15), 0x2c1b3c6d);
+  return ((sum ^ (sum >>> 14)) >>> 0) / 2 ** 32;
+}
 
 export const box = (of: Stuff, min: Vec, max: Vec): Box => ({ of, min, max });
 

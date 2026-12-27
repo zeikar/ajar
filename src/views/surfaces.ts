@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FRAME } from '../sim/door';
 import type { Stuff, World } from '../sim/world';
 import { air, NOISE } from './air';
 
@@ -11,14 +12,17 @@ export interface Setting {
   /** What the polished floor and the water mirror, and the size of the whole picture in pixels. */
   mirror: THREE.IUniform<THREE.Texture | null>;
   size: THREE.IUniform<THREE.Vector2>;
-  /** Sun or moon that comes in through the door from the other world, see `beam`. */
-  toDoor: THREE.IUniform<THREE.Matrix4>;
-  beamFrom: THREE.IUniform<THREE.Vector3>;
-  beamWay: THREE.IUniform<THREE.Vector3>;
-  beamColour: THREE.IUniform<THREE.Color>;
-  opening: THREE.IUniform<THREE.Vector2>;
+  /** How high up it was mirrored, and how much of it shows, up to 1. What is polished at another height shows only the sky. */
+  level: THREE.IUniform<number>;
+  polish: THREE.IUniform<number>;
+  /** For each door, the light that comes in from the world behind it, see `beam`. */
+  toDoor: THREE.IUniform<THREE.Matrix4[]>;
+  beamFrom: THREE.IUniform<THREE.Vector3[]>;
+  beamWay: THREE.IUniform<THREE.Vector3[]>;
+  beamColour: THREE.IUniform<THREE.Color[]>;
   /** The leaf from above, as the doorway sees it: its hinge, and from there to its edge. */
-  leaf: THREE.IUniform<THREE.Vector4>;
+  leaf: THREE.IUniform<THREE.Vector4[]>;
+  opening: THREE.IUniform<THREE.Vector2>;
 }
 
 /**
@@ -26,26 +30,30 @@ export interface Setting {
  * only a hole and a leaf to go by: whatever sees the light of the other world through the opening, past the leaf, is lit.
  */
 const BEAM = /* glsl */ `
-uniform mat4 toDoor;
-uniform vec3 beamFrom, beamWay, beamColour;
+uniform mat4 toDoor[DOORS];
+uniform vec3 beamFrom[DOORS], beamWay[DOORS], beamColour[DOORS];
+uniform vec4 leaf[DOORS];
 uniform vec2 opening;
-uniform vec4 leaf;
-float beam(vec3 point) {
-  vec3 p = (toDoor * vec4(point, 1.0)).xyz;
+float beam(int i, vec3 point) {
+  vec3 p = (toDoor[i] * vec4(point, 1.0)).xyz, way = beamWay[i];
   // From there on hardly any of it is left above the ground.
-  if (p.z <= 0.0 || p.z > 8.0) return 0.0;
-  float t = p.z / -beamWay.z;
-  vec2 q = p.xy + beamWay.xy * t;
+  if (p.z <= 0.0 || p.z > 11.0) return 0.0;
+  float t = p.z / -way.z;
+  vec2 q = p.xy + way.xy * t;
   float soft = 0.006 + 0.012 * t;
   float through = smoothstep(-soft, soft, opening.x * 0.5 - abs(q.x)) * smoothstep(-soft, soft, opening.y - q.y) * step(-0.05, q.y);
+  // The frame stands out into the world, and has to be passed as well.
+  vec2 r = p.xy + way.xy * max(0.0, p.z - ${FRAME.depth}) / -way.z;
+  through *= smoothstep(-soft, soft, opening.x * 0.5 - abs(r.x)) * smoothstep(-soft, soft, opening.y - r.y);
   // Where the way to the light, seen from above, meets the leaf.
-  vec2 d = beamWay.xz, e = leaf.zw, h = leaf.xy - p.xz;
+  vec2 d = way.xz, e = leaf[i].zw, h = leaf[i].xy - p.xz;
   float across = d.x * e.y - d.y * e.x;
   float along = (h.x * e.y - h.y * e.x) / across;
   float on = (h.x * d.y - h.y * d.x) / across;
   float soften = (0.004 + 0.012 * max(0.0, along)) / length(e);
-  float high = p.y + beamWay.y * along;
-  float blocked = step(0.09, along) * smoothstep(-soften, soften, on) * smoothstep(-soften, soften, 1.0 - on) * step(high, opening.y);
+  float high = p.y + way.y * along;
+  // At the hinge it meets the frame, and nothing gets through between the two.
+  float blocked = step(0.09, along) * smoothstep(-3.0 * soften, -soften, on) * smoothstep(-soften, soften, 1.0 - on) * step(high, opening.y);
   return through * (1.0 - blocked);
 }`;
 
@@ -84,7 +92,8 @@ const skins: Record<Look, string> = {
   light: /* glsl */ `
   s.colour = vec3(0.9);
   s.rough = 0.3;
-  s.glow = vec3(1.0, 0.66, 0.30) * (2.6 + 0.9 * sin(p.z * 0.9 + time * 1.6));`,
+  // As the light is that falls out of the door it leads to.
+  s.glow = (p.x < 0.0 ? vec3(0.16, 0.42, 1.0) : vec3(1.0, 0.07, 0.46)) * (2.0 + 0.7 * sin(p.z * 0.9 + time * 1.6));`,
   pool: /* glsl */ `
   float joint = max(line(p.x, 0.25, 0.012), line(p.z, 0.25, 0.012));
   s.colour = mix(vec3(0.10, 0.42, 0.46), vec3(0.16, 0.56, 0.58), hash(floor(p / 0.25))) * (1.0 - 0.4 * joint);
@@ -105,7 +114,7 @@ const skins: Record<Look, string> = {
   float pixel = fwidth(edge) + 1e-5;
   float trim = clamp((0.011 - abs(edge)) / pixel + 0.5, 0.0, 1.0) * step(0.5, abs(n.z));
   trim = max(trim, 1.0 - step(0.5, abs(n.z)));
-  s.colour = mix(vec3(0.78, 0.15, 0.09) * (0.93 + 0.12 * fbm(p * vec3(3.0, 9.0, 3.0))), vec3(1.0, 0.56, 0.20), trim);
+  s.colour = mix(PAINT * (0.93 + 0.12 * fbm(p * vec3(3.0, 9.0, 3.0))), vec3(1.0, 0.56, 0.20), trim);
   s.metal = trim;
   s.rough = mix(0.42, 0.26, trim);`,
   rock: 'rock(s, p, n, vec3(0.30, 0.34, 0.44));',
@@ -125,6 +134,42 @@ const skins: Record<Look, string> = {
   s.metal = band * 0.8;
   s.rough = mix(0.75, 0.16, glass * (1.0 - far));
   s.glow = vec3(1.0, 0.62, 0.28) * glass * step(0.93, room) * (1.0 - far) * 0.45;`,
+  // Black and wet, in plates.
+  glass: /* glsl */ `
+  float joint = max(line(p.x, 2.0, 0.02), line(p.z, 2.0, 0.02));
+  float wet = fbm(vec3(p.xz * 0.8, 1.0));
+  s.colour = vec3(0.016, 0.013, 0.030) * (1.0 - 0.6 * joint);
+  s.rough = 0.10 + 0.30 * smoothstep(0.35, 0.75, wet) + 0.3 * joint;`,
+  neon: /* glsl */ `
+  s.colour = vec3(0.02);
+  s.rough = 0.4;
+  s.glow = NEON * 3.2;`,
+  // Bars of light that run across it.
+  pad: /* glsl */ `
+  s.colour = vec3(0.1);
+  s.rough = 0.3;
+  s.glow = vec3(1.0, 0.50, 0.86) * (1.5 + 1.0 * smoothstep(0.2, 1.0, sin((p.x + p.z) * 3.0 - time * 9.0)));`,
+  // Towers at night: dark, with groups of lit windows. Far away those are thinner than a pixel, and their mean is left.
+  tower: /* glsl */ `
+  float along = abs(n.x) > 0.5 ? p.z : p.x;
+  float side = step(abs(n.y), 0.5);
+  float pixel = max(fwidth(along), fwidth(p.y));
+  vec2 cell = vec2(along / 1.5, p.y / 2.2), group = floor(cell / 3.0);
+  // Not on a whole metre, where the sides of towers like to be, or it would be two numbers at once.
+  float face = floor(dot(p, abs(n)) + 0.237);
+  float on = step(0.62, hash(vec3(group, face + 0.5)));
+  vec2 in_ = abs(fract(cell) - 0.5) * vec2(1.5, 2.2);
+  vec2 edge = clamp((vec2(0.52, 0.80) - in_) / pixel + 0.5, 0.0, 1.0);
+  vec2 which = mod(floor(cell), 3.0);
+  float window = mix(edge.x * edge.y * step(which.x, 1.5) * step(which.y, 1.5), 0.24, smoothstep(0.5, 1.8, pixel));
+  float hue = hash(vec3(group, face + 9.5));
+  vec3 lamp = hue < 0.55 ? vec3(1.0, 0.10, 0.55) : hue < 0.82 ? vec3(0.42, 0.14, 1.0) : vec3(1.0, 0.50, 0.14);
+  float seam = line(along, 4.5, 0.05) * side;
+  s.colour = vec3(0.050, 0.042, 0.085) * (0.8 + 0.4 * noise(p * 0.4)) * (1.0 - 0.5 * seam);
+  s.rough = 0.5;
+  s.glow = lamp * window * on * side * (0.7 + 0.9 * hash(vec3(group, face + 3.5)));
+  // The streets shine up at them.
+  s.glow += vec3(0.30, 0.012, 0.16) * exp(-max(0.0, p.y + 24.0) / 13.0) * side;`,
   hedge: /* glsl */ `
   s.colour = mix(vec3(0.08, 0.20, 0.04), vec3(0.28, 0.42, 0.09), fbm(p * 1.1));
   s.rough = 0.9;`,
@@ -162,17 +207,22 @@ const mirrored = (ripples: string, least: number, blur: number): string => /* gl
   vec2 at = gl_FragCoord.xy / size;
   at.y = 1.0 - at.y;
   at += ${ripples};
+  float shows = polish * step(abs(vPlace.y - level), 0.12);
   vec3 seen = vec3(0.0);
   for (int i = -2; i <= 2; i++) seen += textureLod(mirror, at + vec2(0.0, float(i) * ${(0.009 * blur).toFixed(5)} * (0.4 + s.rough)), ${(3 * blur).toFixed(1)}).rgb;
-  reflectedLight.indirectSpecular = seen / 5.0 * back;
+  reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen / 5.0 * back, shows);
   reflectedLight.directSpecular *= 0.25;
   reflectedLight.directDiffuse *= 1.0 - back;
   reflectedLight.indirectDiffuse *= 1.0 - back;`;
 
 const mirrors: Partial<Record<Look, string>> = {
   paving: mirrored('vec2(0.0)', 0.26, 0.7),
+  glass: mirrored('vec2(0.0)', 0.40, 0.45),
   water: mirrored('(vec2(noise(vec3(vHere.xz * 3.0, time * 0.7)), noise(vec3(vHere.zx * 3.0, time * 0.7 + 7.0))) - 0.5) * vec2(0.012, 0.035)', 0.22, 0.2),
 };
+
+/** What the leaf that hangs in each world is painted with. */
+const paints: Record<World['name'], string> = { plaza: 'vec3(1.0)', low: 'vec3(0.78, 0.15, 0.09)', neon: 'vec3(0.24, 0.045, 0.62)' };
 
 /** The look of one stuff in one world. The place that a pattern goes by is the one in the shape itself, so it moves with whatever moves. */
 export function surface(look: Look, world: World['name'], setting: Setting): THREE.Material {
@@ -202,7 +252,10 @@ export function surface(look: Look, world: World['name'], setting: Setting): THR
       'fragmentShader',
       'common',
       `#include <common>
-      uniform float time; uniform sampler2D mirror; uniform vec2 size;
+      #define DOORS ${setting.toDoor.value.length}
+      #define PAINT ${paints[world]}
+      #define NEON vec3(1.0, 0.07, 0.46)
+      uniform float time, level, polish; uniform sampler2D mirror; uniform vec2 size;
       varying vec3 vHere, vPlace, vOut;
       ${NOISE}${air(world)}${BEAM}${SKIN}${ROCK}
       Skin skin(vec3 p, vec3 n) {
@@ -222,10 +275,11 @@ export function surface(look: Look, world: World['name'], setting: Setting): THR
       'fragmentShader',
       'lights_fragment_end',
       `#include <lights_fragment_end>
-      float lit = beam(vPlace);
-      if (lit > 0.0) {
+      for (int i = 0; i < DOORS; i++) {
+        float lit = beam(i, vPlace);
+        if (lit <= 0.0) continue;
         IncidentLight from;
-        from.color = beamColour * lit; from.direction = (viewMatrix * vec4(beamFrom, 0.0)).xyz; from.visible = true;
+        from.color = beamColour[i] * lit; from.direction = (viewMatrix * vec4(beamFrom[i], 0.0)).xyz; from.visible = true;
         RE_Direct(from, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
       }
       ${mirrors[look] ?? ''}`,
