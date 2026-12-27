@@ -118,9 +118,10 @@ export class Sound implements View {
       if (!loud || (body.world !== eye.world && by < 0)) continue;
       const here = by < 0 ? eye : carry(ways[by]!, eye);
       const [x, y, z] = minus(body.at, here.at);
-      const far = Math.hypot(x, y, z);
       // What the door does to it is up to the room. How far away the door is has no say, for the steps have a distance of their own.
       const near = by < 0 ? 1 : doors[by]![0];
+      // No nearer than the door either, for whoever is behind it.
+      const far = Math.max(Math.hypot(x, y, z), EARSHOT * Math.sqrt(1 / near - 1));
       const side = turn([x, 0, z], -here.yaw)[0] / Math.max(1, far);
       this.hit(footfalls[body.on ?? 'paving'] ?? 'marble', (0.6 * Math.min(1.5, loud) * Math.sqrt((2 - near) / near)) / (1 + (far / 3) ** 2), side, this.rooms[body.world.name].loud);
     }

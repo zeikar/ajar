@@ -328,7 +328,8 @@ export class Bearing {
     };
     if (a.down && b.down) {
       // Of two that are about as far off, the one on the side it turns to goes first, or it would step on the other.
-      const worse = (this.following && abs(off(a) - off(b)) < 0.12 ? a.yaw + b.yaw < 0 : off(a) > off(b)) ? a : b;
+      const near = a.yaw + b.yaw < 0 ? a : b;
+      const worse = this.following && off(near) > 0.02 && abs(off(a) - off(b)) < 0.12 ? near : off(a) > off(b) ? a : b;
       if (off(worse) > (this.following ? 0.02 : 0.07)) worse.lift(0);
     }
     for (const foot of this.feet) {
