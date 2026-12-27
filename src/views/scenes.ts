@@ -5,7 +5,7 @@ import type { Box, Doorway, World } from '../sim/world';
 import { turn } from '../sim/world';
 import { LIGHTS, skyBall, stars } from './air';
 import { boxesShape } from './boxes';
-import { city, crags, foliage, islands, mist, motes, water } from './scenery';
+import { city, crags, islands, mist, motes, trees, water } from './scenery';
 import type { Look, Setting } from './surfaces';
 import { surface } from './surfaces';
 
@@ -71,10 +71,10 @@ export class WorldScene {
     if (name === 'low') this.sky.add(stars());
     this.scene.add(this.sky);
 
-    const boxes = [...world.solids, ...world.doorways.flatMap(frame)];
+    // Trees are drawn as trees, not as what stands for them.
+    const boxes = [...world.solids, ...world.doorways.flatMap(frame)].filter((b) => b.of !== 'bark' && b.of !== 'leaves');
     const rocks = crags(boxes, world.doorways[0]!.at);
     for (const of of new Set(boxes.map((b) => b.of))) {
-      if (of === 'leaves') continue;
       const mesh = this.add(of, boxesShape(of, boxes, of === 'rock' || of === 'ledge' || of === 'cliff' ? rocks : undefined));
       if (of === 'paving' || of === 'pool' || of === 'light') this.ground.push(mesh);
     }
@@ -93,7 +93,9 @@ export class WorldScene {
     const { towers, gardens, bridges } = city();
     this.scene.add(...light('plaza', 27, [0, 0, 4]));
     for (const mesh of [this.add('city', towers), this.add('hedge', gardens), this.add('marble', bridges)]) mesh.castShadow = mesh.receiveShadow = false;
-    this.add('leaves', foliage(solids.filter((b) => b.of === 'leaves')));
+    const { wood, leaves } = trees(solids.filter((b) => b.of === 'bark'));
+    this.add('bark', wood);
+    this.add('leaves', leaves);
     for (const pool of solids.filter((b) => b.of === 'pool')) {
       const mesh = this.add('water', water(pool));
       mesh.castShadow = false;

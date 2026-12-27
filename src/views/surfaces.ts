@@ -93,11 +93,10 @@ const skins: Record<Look, string> = {
   s.glow = vec3(0.55, 0.62, 0.45) * net * 0.55;
   s.rough = 0.6;`,
   bark: /* glsl */ `
-  s.colour = mix(vec3(0.20, 0.12, 0.07), vec3(0.42, 0.28, 0.17), fbm(p * vec3(14.0, 2.0, 14.0)));
+  s.colour = mix(vec3(0.12, 0.07, 0.04), vec3(0.36, 0.23, 0.14), fbm(p * vec3(14.0, 2.5, 14.0)));
   s.rough = 0.9;`,
   leaves: /* glsl */ `
-  float young = hash(floor(p * 5.0));
-  s.colour = mix(vec3(0.07, 0.20, 0.03), vec3(0.32, 0.46, 0.06), young) * (0.6 + 0.8 * fbm(p * 1.4));
+  s.colour = vec3(0.15, 0.32, 0.035) * (0.7 + 0.6 * fbm(p * 1.4));
   s.rough = 0.65;`,
   // The leaf is told from its hinge: x along it, y up. A gold line runs round it.
   door: /* glsl */ `
@@ -179,6 +178,8 @@ const mirrors: Partial<Record<Look, string>> = {
 export function surface(look: Look, world: World['name'], setting: Setting): THREE.Material {
   const material = new THREE.MeshStandardMaterial({
     side: look === 'leaves' ? THREE.DoubleSide : THREE.FrontSide,
+    // Every leaf brings its own shade.
+    vertexColors: look === 'leaves',
     transparent: look === 'water',
     opacity: 0.86,
     shadowSide: THREE.DoubleSide,

@@ -30,7 +30,7 @@ function tree(x: number, z: number): Box[] {
   return [
     box('marble', [x - 0.9, 0, z - 0.9], [x + 0.9, 0.6, z + 0.9]),
     box('bark', [x - 0.14, 0.6, z - 0.14], [x + 0.14, 3.2, z + 0.14]),
-    box('leaves', [x - 1.5, 2.7, z - 1.5], [x + 1.5, 4.8, z + 1.5]),
+    box('leaves', [x - 2, 2.6, z - 2], [x + 2, 5, z + 2]),
   ];
 }
 

@@ -10,7 +10,7 @@ The first cut is built, and it is smaller than the vision's first version: **the
 - You walk through with no cut, no fade and no loading, and gravity changes as you cross.
 - You can turn round, see the plaza through the door, and walk back.
 
-The user walked through it first as plain coloured boxes: it worked, and had no feeling to it. So it got its look, its sound and a body, from "The look" in `VISION.md`. Next they walk through it again, and their reaction decides whether the door gets more work or the second world (the bench) comes next.
+The user walked through it first as plain coloured boxes: it worked, and had no feeling to it. So it got its look, its sound and a body, from "The look" in `VISION.md`. They walked through it again and it was right, all but the trees, which have been redrawn since. So the second world (the bench) comes next.
 
 ## Commands
 

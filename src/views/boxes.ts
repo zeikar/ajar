@@ -6,13 +6,16 @@ export class Triangles {
   private readonly points: number[] = [];
   private readonly normals: number[] = [];
 
-  /** The normal is that of the triangle, unless one is given. */
-  add(a: Vec, b: Vec, c: Vec, normal?: Vec): void {
+  /** The normal is that of the triangle, unless one is given, or one for each corner. */
+  add(a: Vec, b: Vec, c: Vec, normal?: Vec | readonly [Vec, Vec, Vec]): void {
     this.points.push(...a, ...b, ...c);
     const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const [x, y, z] = normal ?? [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const far = Math.hypot(x, y, z) || 1;
-    for (let i = 0; i < 3; i++) this.normals.push(x / far, y / far, z / far);
+    const given: Vec | readonly [Vec, Vec, Vec] = normal ?? [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    for (let i = 0; i < 3; i++) {
+      const [x, y, z] = typeof given[0] === 'number' ? (given as Vec) : (given[i] as Vec);
+      const far = Math.hypot(x, y, z) || 1;
+      this.normals.push(x / far, y / far, z / far);
+    }
   }
 
   geometry(): THREE.BufferGeometry {

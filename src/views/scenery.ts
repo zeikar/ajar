@@ -97,44 +97,105 @@ function bridge(to: Triangles, x0: number, x1: number, z: number, y: number): vo
   }
 }
 
-/** Leaves all over a few round heaps that fill the box, and over the soil of the planter below it. */
-export function foliage(boxes: readonly Box[]): THREE.BufferGeometry {
-  const to = new Triangles();
-  const leaf = (at: THREE.Vector3, out: THREE.Vector3, seed: number, size: number): void => {
-    const lean = new THREE.Vector3(shaken(seed, 1) - 0.5, shaken(seed, 2) - 0.5, shaken(seed, 3) - 0.5).multiplyScalar(1.5).add(out).normalize();
-    const u = new THREE.Vector3(shaken(seed, 4) - 0.5, shaken(seed, 5) - 0.5, shaken(seed, 6) - 0.5).cross(lean).setLength(size);
-    const v = lean.clone().cross(u).multiplyScalar(0.62);
-    const corner = (a: number, b: number): Vec => at.clone().addScaledVector(u, a).addScaledVector(v, b).toArray();
-    const n = out.toArray();
-    // A pointed leaf.
-    to.add(corner(-1, 0), corner(0, -0.8), corner(1, 0), n);
-    to.add(corner(-1, 0), corner(1, 0), corner(0, 0.8), n);
+/** A branch that bends and gets thinner: `via` is where it would like to go, `to` where it ends. */
+function branch(wood: Triangles, from: THREE.Vector3, via: THREE.Vector3, to: THREE.Vector3, thick: (t: number) => number): THREE.Curve<THREE.Vector3> {
+  const [ALONG, ROUND] = [6, 8];
+  const way = new THREE.QuadraticBezierCurve3(from, via, to);
+  const ring = (i: number): { at: Vec; out: Vec }[] => {
+    const [at, on] = [way.getPoint(i / ALONG), way.getTangent(i / ALONG)];
+    const u = new THREE.Vector3(1, 0, 0).cross(on).normalize();
+    const v = on.clone().cross(u);
+    return Array.from({ length: ROUND + 1 }, (_, k) => {
+      const angle = ((k % ROUND) / ROUND) * Math.PI * 2;
+      const out = u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(v, Math.sin(angle));
+      return { at: at.clone().addScaledVector(out, thick(i / ALONG)).toArray(), out: out.toArray() };
+    });
   };
-  for (const { min, max } of boxes) {
-    const mid = new THREE.Vector3().addVectors(new THREE.Vector3(...min), new THREE.Vector3(...max)).multiplyScalar(0.5);
-    const half = new THREE.Vector3(...max).sub(mid);
-    for (let heap = 0; heap < 6; heap++) {
-      const turn = heap * 1.2566 + shaken(mid.x, mid.z, heap) * 0.8;
-      const r = heap === 5 ? 1 : between(0.62, 0.78, shaken(mid.x, mid.z, heap, 1));
-      const c = heap === 5 ? mid.clone().setY(mid.y + half.y * 0.3) : mid.clone().add(new THREE.Vector3(Math.cos(turn) * half.x * 0.52, between(-0.45, 0.25, shaken(mid.x, mid.z, heap, 2)) * half.y, Math.sin(turn) * half.z * 0.52));
-      const COUNT = heap === 5 ? 420 : 300;
-      for (let i = 0; i < COUNT; i++) {
-        const y = 1 - (2 * (i + 0.5)) / COUNT;
-        const round = i * 2.39996;
-        const out = new THREE.Vector3(Math.cos(round) * Math.sqrt(1 - y * y), y, Math.sin(round) * Math.sqrt(1 - y * y));
-        const seed = Math.round(mid.x * 7 + mid.z * 131) * 4000 + heap * 500 + i;
-        const at = c.clone().addScaledVector(out, r * between(0.8, 1.04, shaken(seed, 7)));
-        at.set(...(at.toArray().map((n, k) => Math.min(max[k]!, Math.max(min[k]!, n))) as [number, number, number]));
-        leaf(at, out, seed, 0.17);
-      }
-    }
-    for (let i = 0; i < 260; i++) {
-      const seed = i + Math.round(mid.x * 11 + mid.z * 17) * 1000;
-      const at = new THREE.Vector3(mid.x + (shaken(seed, 8) - 0.5) * 1.6, 0.6 + 0.16 * shaken(seed, 9), mid.z + (shaken(seed, 10) - 0.5) * 1.6);
-      leaf(at, new THREE.Vector3(at.x - mid.x, 1.2, at.z - mid.z).normalize(), seed, 0.12);
+  for (let i = 0; i < ALONG; i++) {
+    const [low, high] = [ring(i), ring(i + 1)];
+    for (let k = 0; k < ROUND; k++) {
+      const [a, b, c, d] = [low[k]!, low[k + 1]!, high[k + 1]!, high[k]!];
+      wood.add(a.at, b.at, c.at, [a.out, b.out, c.out]);
+      wood.add(a.at, c.at, d.at, [a.out, c.out, d.out]);
     }
   }
-  return to.geometry();
+  return way;
+}
+
+/** A tree for each trunk among the boxes: it forks low, and every limb carries a cushion of leaves. In the planter something low grows. */
+export function trees(trunks: readonly Box[]): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
+  const [wood, leaves] = [new Triangles(), new Triangles()];
+  const shades: number[] = [];
+  const shade = (much: number, yellow: number, corners: number): void => {
+    for (let i = 0; i < corners; i++) shades.push(much * (1 + 0.5 * yellow), much * (1 + 0.12 * yellow), much * (1 - 0.3 * yellow));
+  };
+  const leaf = (at: THREE.Vector3, out: THREE.Vector3, seed: number, size: number, much: number): void => {
+    const lean = new THREE.Vector3(shaken(seed, 1) - 0.5, shaken(seed, 2) - 0.5, shaken(seed, 3) - 0.5).multiplyScalar(1.6).add(out).normalize();
+    const u = new THREE.Vector3(shaken(seed, 4) - 0.5, shaken(seed, 5) - 0.5, shaken(seed, 6) - 0.5).cross(lean).setLength(size);
+    const v = lean.clone().cross(u).multiplyScalar(0.75);
+    const corner = (a: number, b: number): Vec => at.clone().addScaledVector(u, a).addScaledVector(v, b).toArray();
+    const n = out.toArray();
+    leaves.add(corner(-1, 0), corner(0.1, -0.8), corner(1, 0), n);
+    leaves.add(corner(-1, 0), corner(1, 0), corner(0.1, 0.8), n);
+    shade(much * between(0.75, 1.25, shaken(seed, 11)), shaken(seed, 12), 6);
+  };
+
+  for (const { min, max } of trunks) {
+    const foot = new THREE.Vector3((min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2);
+    const any = (...of: number[]): number => shaken(foot.x, foot.z, ...of);
+    const from = (x: number, y: number, z: number): THREE.Vector3 => foot.clone().add(new THREE.Vector3(x, y, z));
+    const tall = between(0.92, 1.12, any(1));
+
+    const fork = from((any(2) - 0.5) * 0.3, 1.15 * tall, (any(3) - 0.5) * 0.3);
+    const trunk = branch(wood, from(0, -0.05, 0), from((any(4) - 0.5) * 0.4, 0.6, (any(5) - 0.5) * 0.4), fork, (t) => (t === 1 ? 0 : 0.13 + 0.05 * (1 - t) + 0.12 * (1 - t) ** 6));
+
+    // Limbs that leave the trunk, and limbs that leave one of those.
+    const parents = [null, 0, null, 2, null, 2, 4];
+    const limbs: THREE.Curve<THREE.Vector3>[] = [];
+    for (const [i, parent] of parents.entries()) {
+      // Five all round, and two above them.
+      const top = i > 4;
+      const turn = any(6) * 6.28 + (top ? i * 3.0 : i * 1.2566 + (any(7, i) - 0.5) * 0.6);
+      const wide = top ? 0.42 : between(0.95, 1.25, any(8, i));
+      const r = top ? between(0.72, 0.85, any(9, i)) : between(0.6, 0.78, any(9, i));
+      const mid = from(Math.cos(turn) * wide, (top ? between(3.2, 3.6, any(10, i)) : between(2.45, 2.95, any(10, i))) * tall, Math.sin(turn) * wide);
+      // Well inside what it grows from, and thinner there, because it is hollow and open at the end.
+      const start = parent === null ? trunk.getPoint(0.8 - 0.03 * i) : limbs[parent]!.getPoint(top ? 0.25 : 0.4);
+      const via = start.clone().lerp(mid, 0.5).add(new THREE.Vector3((any(11, i) - 0.5) * 0.3, top ? 0.1 : -0.18, (any(12, i) - 0.5) * 0.3));
+      limbs.push(branch(wood, start, via, mid, (t) => between(parent === null ? 0.105 : 0.065, 0.03, t) * (t === 0 ? 0.5 : 1)));
+
+      const bulge = (o: THREE.Vector3): number => r * (0.93 + 0.09 * Math.sin(o.x * 5 + i * 2 + foot.z) * Math.sin(o.y * 6 + i) + 0.07 * Math.sin(o.z * 7 + foot.x));
+      const on = (o: THREE.Vector3, much: number): THREE.Vector3 => mid.clone().add(o.clone().multiply(new THREE.Vector3(1, 0.76, 1)).multiplyScalar(bulge(o) * much));
+      // Dark inside, so that no sky shows through between the leaves.
+      const inside = new THREE.IcosahedronGeometry(1, 2).getAttribute('position');
+      for (let k = 0; k < inside.count; k += 3) {
+        const [a, b, c] = [0, 1, 2].map((j) => new THREE.Vector3().fromBufferAttribute(inside, k + j));
+        leaves.add(on(a!, 0.84).toArray(), on(b!, 0.84).toArray(), on(c!, 0.84).toArray(), a!.clone().add(b!).add(c!).toArray());
+        shade(0.3, 0, 3);
+      }
+      const COUNT = Math.round(1250 * r * r);
+      for (let k = 0; k < COUNT; k++) {
+        const y = 1 - (2 * (k + 0.5)) / COUNT;
+        const out = new THREE.Vector3(Math.cos(k * 2.39996) * Math.sqrt(1 - y * y), y, Math.sin(k * 2.39996) * Math.sqrt(1 - y * y));
+        const seed = Math.round(foot.x * 7 + foot.z * 131) * 9000 + i * 1000 + k;
+        const depth = shaken(seed, 7);
+        // Deeper in and further down it is darker.
+        leaf(on(out, between(0.84, 1.06, depth)), out, seed, between(0.075, 0.105, shaken(seed, 8)), between(0.5, 1.1, depth) * between(0.62, 1.1, y / 2 + 0.5));
+      }
+    }
+
+    const soil = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([x, z]) => from(x! * 0.8, 0.03, z! * 0.8).toArray());
+    leaves.add(soil[0]!, soil[1]!, soil[2]!);
+    leaves.add(soil[0]!, soil[2]!, soil[3]!);
+    shade(0.22, 0.5, 6);
+    for (let k = 0; k < 520; k++) {
+      const seed = k + Math.round(foot.x * 11 + foot.z * 17) * 1000;
+      const [x, z] = [(shaken(seed, 9) - 0.5) * 1.6, (shaken(seed, 10) - 0.5) * 1.6];
+      const high = shaken(seed, 7);
+      leaf(from(x, 0.05 + 0.17 * high, z), new THREE.Vector3(x * 0.6, 1, z * 0.6).normalize(), seed, 0.07, between(0.45, 1, high));
+    }
+  }
+  return { wood: wood.geometry(), leaves: leaves.geometry().setAttribute('color', new THREE.Float32BufferAttribute(shades, 3)) };
 }
 
 /**
