@@ -2,7 +2,7 @@
 export type Vec = readonly [number, number, number];
 
 /** What a box is made of. How that looks is up to whoever draws it. */
-export type Stuff = 'plaster' | 'boards' | 'carpet' | 'wood' | 'frame' | 'rock' | 'ledge' | 'cliff';
+export type Stuff = 'paving' | 'marble' | 'gold' | 'light' | 'pool' | 'bark' | 'leaves' | 'door' | 'rock' | 'ledge' | 'cliff';
 
 export interface Box {
   min: Vec;
@@ -21,7 +21,7 @@ export interface Doorway {
 
 /** A world is its rules and what is solid in it. It knows where its own doors stand, not where they lead. */
 export interface World {
-  name: 'hall' | 'low';
+  name: 'plaza' | 'low';
   /** Metres per second squared. */
   gravity: number;
   solids: readonly Box[];

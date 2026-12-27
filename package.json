@@ -2,7 +2,7 @@
   "name": "ajar",
   "version": "0.0.0",
   "private": true,
-  "description": "A hall of doors in the browser. Behind each is a world with its own rules, and you walk through.",
+  "description": "A plaza of doors in the browser. Behind each is a world with its own rules, and you walk through.",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"

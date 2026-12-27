@@ -2,7 +2,7 @@
 
 **A Journey Across Realities**
 
-> A hall of doors in the browser. Each one stands a little open, and behind each is a world with its own rules. You walk through.
+> A plaza of doors in the browser. Each one stands a little open, and behind each is a world with its own rules. You walk through.
 
 The long-term dream is the virtual universe from a certain movie: one place that holds every other place, where you can be anyone and go anywhere, and where people are known for what they are good at. It starts with a door, because going through one is the smallest piece of that universe that still feels like it.
 
@@ -14,18 +14,18 @@ Not like loading a level, and not like opening a link. You see the other world t
 
 ## One loop
 
-1. You stand in a hall. Some doors are ajar, and light, sound and weather come through the gaps.
+1. You stand on a plaza, high up in a city of the future. Some doors are ajar, and light, sound and weather come through the gaps.
 2. You look in, and pick one.
 3. You step through, with no cut and no loading screen. The rules are different here, and you find out how by moving.
-4. You turn round. The door is still there, with the hall behind it.
+4. You turn round. The door is still there, with the plaza behind it.
 
 There is nothing to win.
 
 ## The first version
 
-First person, keyboard and mouse, one page. A hall and two doors:
+First person, keyboard and mouse, one page. A plaza and two doors:
 
-- **The low world.** Night, islands of rock, a sixth of the gravity. A jump you know from the hall carries you across a gap.
+- **The low world.** Night, islands of rock, a sixth of the gravity. A jump you know from the plaza carries you across a gap.
 - **The bench.** Bay One's workbench, with you the size of a bolt. A wheel is a building.
 
 One changes what you weigh and the other how big you are, so both are felt in the first step, before anything is explained.
@@ -39,7 +39,7 @@ It is done when someone who was told nothing goes through a door, comes back, an
 | | Bay One | Ajar |
 |---|---|---|
 | About | making things | being somewhere |
-| Holds | parts, physics, blueprints | the hall, doors, you, other people |
+| Holds | parts, physics, blueprints | the plaza, doors, you, other people |
 | Asks | can you build a machine nobody planned for? | does a door feel like going somewhere? |
 
 They meet at a door. Bay One's machines are blueprints saved as JSON, and its simulation knows nothing about the screen, so a machine built there can be driven out here. The street, the town and the planets at the end of Bay One's plan belong here.
@@ -64,7 +64,7 @@ Three.js draws the first version. World models are getting good enough to draw a
 | **Place** | makes a place ahead of time, as splats and a collision mesh | rules, doors, bodies |
 | **Dream** | makes up the whole world as you move | the door, and the way back |
 
-Paint and Place fit the seam as it is. A Dream keeps its own truth, so two people in it may not see the same thing; it is one strange world behind one door, never the hall.
+Paint and Place fit the seam as it is. A Dream keeps its own truth, so two people in it may not see the same thing; it is one strange world behind one door, never the plaza.
 
 For any of them to fit:
 
@@ -83,9 +83,18 @@ A body doesn't know who is moving it: a keyboard, a friend across the network, o
 
 Each has two users from the first version, both useful in themselves: Three.js and a plain map from above for debugging; the keyboard and a scripted walker that goes through every door in the tests. No plugin system, and no model of either kind until its step.
 
+## The look
+
+Stylised realism: light, reflections and materials as in life, shapes simpler and bolder than life. It should look like a place you could be in, and not like one you have been to.
+
+- **The plaza is a bright morning in a city of the future.** Pale stone, gold, water and trees, with towers all round. A door stands on it on its own, with no wall to either side, so that what is in the opening can't be behind it.
+- **Every world has a light of its own.** The low world has a blue moon. You know a door by the light that falls out of it, and that light is the real one from the other side.
+- **You have a body.** Steps are heard, landings are felt, and with less weight a walk becomes a lope.
+- **You hear a world before you are in it.** On the sill both are as loud as each other.
+
 ## Rules
 
-- **A world is its rules, not its scenery.** A new world earns its door by changing what you can do. A hall with a different sky is still the hall.
+- **A world is its rules, not its scenery.** A new world earns its door by changing what you can do. A plaza with a different sky is still the plaza.
 - **What is yours comes with you.** You, and later what you made, cross every threshold. The world decides how it behaves there; it never takes it away.
 - **A door never lies.** What you see through the gap is the real place, drawn live, not a picture of it.
 - **Every place has an address.** A link puts a friend in front of the same door. No install, no account.
@@ -96,12 +105,12 @@ Each has two users from the first version, both useful in themselves: Three.js a
 
 Each step waits until the one before it is fun.
 
-1. **The door.** The hall, two worlds, alone.
-2. **Your machine.** Bring a Bay One blueprint into the hall and drive it through the doors. The same car on low gravity is a different car.
-3. **Someone home.** One AI lives in the hall. It wanders, goes through doors, and remembers what it saw. A small server appears here, to keep the model's key.
-4. **Someone else.** Send a link and a friend is standing in the hall too. The server now also carries where people are and what they say.
+1. **The door.** The plaza, two worlds, alone.
+2. **Your machine.** Bring a Bay One blueprint onto the plaza and drive it through the doors. The same car on low gravity is a different car.
+3. **Someone home.** One AI lives on the plaza. It wanders, goes through doors, and remembers what it saw. A small server appears here, to keep the model's key.
+4. **Someone else.** Send a link and a friend is standing on the plaza too. The server now also carries where people are and what they say.
 5. **Someone to be.** A body you choose, seen by others, the same one in every world.
-6. **Other people's doors.** Someone else builds a world and hangs its door in the hall, or sends an AI of their own to live there.
+6. **Other people's doors.** Someone else builds a world and puts its door on the plaza, or sends an AI of their own to live there.
 7. **A living.** People trade what they make and are known for it. Scarcity arrives here and not before.
 
 Step 4 is where this becomes the dream rather than a toy. Most visitors will come when no other person is there, which is why somebody lives here first.

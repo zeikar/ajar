@@ -3,8 +3,8 @@ import { Walker, walkTo } from '../minds/walker';
 import { ajar, doors, worlds } from './ajar';
 import type { Pose } from './door';
 import { carry, carryVelocity, FRAME, frame, goesThrough, leafAngle, LEAF, OPENING, placedAt, SEAM, seenFrom } from './door';
-import { hall, hallDoorway } from './hall';
 import { low, lowDoorway } from './low';
+import { plaza, plazaDoorway } from './plaza';
 import type { Intent } from './sim';
 import { BODY, DT, JUMP, Sim } from './sim';
 import type { Doorway, Vec, World } from './world';
@@ -33,7 +33,7 @@ function moved(sim: Sim, a: Pose, b: Pose): number {
 it('a walker goes through every door and back, again and again, and its eye never jumps', () => {
   const sim = ajar();
   const walker = new Walker();
-  const been: World[] = [hall];
+  const been: World[] = [plaza];
   let eye = sim.eye(1);
   for (let i = 0; i < 60 / DT && been.length < 7; i++) {
     const { velocity, world } = sim.body;
@@ -54,17 +54,17 @@ it('a walker goes through every door and back, again and again, and its eye neve
       eye = next;
     }
   }
-  expect(been).toEqual([hall, low, hall, low, hall, low, hall]);
+  expect(been).toEqual([plaza, low, plaza, low, plaza, low, plaza]);
 });
 
 it('through a door and back again is where you were', () => {
   const sim = ajar();
-  const [way] = sim.waysOut(hall);
+  const [way] = sim.waysOut(plaza);
   const [back] = sim.waysOut(low);
-  const pose: Pose = { world: hall, at: [0.3, 1.6, -4], yaw: 0.4, pitch: 0.1 };
+  const pose: Pose = { world: plaza, at: [0.3, 1.6, 1], yaw: 0.4, pitch: 0.1 };
   const there = carry(way!, pose);
   expect(there.world).toBe(low);
-  // To the right of the door as you face it in the hall is to its left from the far side.
+  // To the right of the door as you face it on the plaza is to its left from the far side.
   expect(seenFrom(lowDoorway, there.at)[0]).toBeCloseTo(-0.3);
   expect(seenFrom(lowDoorway, there.at)[2]).toBeCloseTo(-1);
   const again = carry(back!, there);
@@ -73,7 +73,7 @@ it('through a door and back again is where you were', () => {
 });
 
 it('only the opening leads through', () => {
-  const through = (x: number, y: number): boolean => goesThrough(hallDoorway, placedAt(hallDoorway, [x, y, 0.01]), placedAt(hallDoorway, [x, y, -0.01]));
+  const through = (x: number, y: number): boolean => goesThrough(plazaDoorway, placedAt(plazaDoorway, [x, y, 0.01]), placedAt(plazaDoorway, [x, y, -0.01]));
   expect(through(0, 0)).toBe(true);
   expect(through(OPENING.width / 2 + 0.1, 0)).toBe(false);
   expect(through(0, OPENING.height + 0.1)).toBe(false);
@@ -86,25 +86,25 @@ function jump(world: World, where: Vec): { high: number; long: number } {
   let [high, long] = [0, 1];
   until(sim, () => {
     high = Math.max(high, sim.body.at[1] - where[1]);
-    return sim.body.grounded;
+    return sim.body.on !== null;
   }, () => (long++, still));
   return { high, long: long * DT };
 }
 
 it('the same jump goes six times as high on a sixth of the gravity', () => {
-  const [here, there] = [jump(hall, [0, 0, 1]), jump(low, [-10, 0, 0])];
+  const [here, there] = [jump(plaza, [0, 0, 6]), jump(low, [-10, 0, 0])];
   expect(here.high).toBeCloseTo(0.46, 1);
   expect(there.high / here.high).toBeCloseTo(6, 1);
   expect(there.long / here.long).toBeCloseTo(6, 0);
 });
 
 it('a jump through the door changes weight in the air', () => {
-  const sim = at(hall, [0, 0, -3.8]);
+  const sim = at(plaza, [0, 0, 1.2]);
   // Up to speed, then off the ground just before the sill.
-  until(sim, () => sim.body.at[2] <= -4.6);
+  until(sim, () => sim.body.at[2] <= 0.4);
   sim.step({ ...ahead, jump: true });
   until(sim, () => sim.body.world === low);
-  expect(sim.body.grounded).toBe(false);
+  expect(sim.body.on).toBeNull();
   const before = sim.body.velocity[1];
   sim.step(ahead);
   expect((before - sim.body.velocity[1]) / DT).toBeCloseTo(EARTH / 6, 5);
@@ -113,10 +113,10 @@ it('a jump through the door changes weight in the air', () => {
 /** Runs off the edge of the second ledge towards the island across the gap, and says where that ends. */
 function leap(gravity: number): number {
   const world = { ...low, gravity };
-  const sim = new Sim([hall, world], doors, { world, at: [-5.9, -0.9, 0], yaw: -Math.PI / 2, pitch: 0 });
+  const sim = new Sim([plaza, world], doors, { world, at: [-5.9, -0.9, 0], yaw: -Math.PI / 2, pitch: 0 });
   until(sim, () => sim.body.at[0] >= -3.1);
   sim.step({ ...ahead, jump: true });
-  until(sim, () => sim.body.grounded);
+  until(sim, () => sim.body.on !== null);
   return sim.body.at[1];
 }
 
@@ -133,9 +133,9 @@ function jumpAt(world: World, doorway: Doorway, before: number, aside: number): 
   return { slowest, through: sim.body.world !== world };
 }
 
-it('a running jump in the hall never catches on the frame', () => {
+it('a running jump on the plaza never catches on the frame', () => {
   for (let before = 0.4; before < 3; before += 0.05) {
-    const { slowest, through } = jumpAt(hall, hallDoorway, before, 0);
+    const { slowest, through } = jumpAt(plaza, plazaDoorway, before, 0);
     expect(through).toBe(true);
     expect(slowest, `${before}`).toBeGreaterThan(3.5);
   }
@@ -156,8 +156,8 @@ it('walls, posts and the open leaf stop a body', () => {
     expect(sim.body.world).toBe(world);
     return seenFrom(doorway, sim.body.at);
   };
-  expect(walk(hall, hallDoorway, [3, 0, 2], 0)[2]).toBeCloseTo(BODY.radius, 3);
-  expect(walk(hall, hallDoorway, [OPENING.width / 2 + FRAME.width / 2, 0, 2], 0)[2]).toBeCloseTo(FRAME.depth + BODY.radius, 3);
+  expect(walk(plaza, plazaDoorway, [1.3, 0, 2], 0)[2]).toBeCloseTo(BODY.radius, 3);
+  expect(walk(plaza, plazaDoorway, [OPENING.width / 2 + FRAME.width / 2, 0, 2], 0)[2]).toBeCloseTo(FRAME.depth + BODY.radius, 3);
   // A yaw of a quarter turn looks to the left, which is where the leaf stands.
   expect(walk(low, lowDoorway, [0.5, 0, 0.7], Math.PI / 2)[0]).toBeCloseTo(-OPENING.width / 2 + BODY.radius, 3);
 });
@@ -183,7 +183,7 @@ it('the head turns as evenly as the mouse, however the frames fall between the s
   }
 });
 
-it('the gap is a jump in the low world and out of reach with the weight you have in the hall', () => {
+it('the gap is a jump in the low world and out of reach with the weight you have on the plaza', () => {
   expect(leap(EARTH / 6)).toBeCloseTo(-0.4);
   expect(leap(EARTH)).toBeCloseTo(-9);
 });
@@ -202,7 +202,26 @@ it('whoever falls to the bottom can climb out again, to the door', () => {
     }
   }
   for (let i = 0; i < 10 / DT && sim.body.world === low; i++) sim.step(walkTo([-15, 0, 0], sim.body.at, sim.body.yaw));
-  expect(sim.body.world).toBe(hall);
+  expect(sim.body.world).toBe(plaza);
+});
+
+it('nobody jumps off the plaza, whatever they climb first', () => {
+  const height = JUMP ** 2 / (2 * EARTH);
+  const tops = plaza.solids.map((b) => b.max[1]);
+  let highest = 0;
+  for (const top of tops.sort((a, b) => a - b)) if (top <= highest + height) highest = Math.max(highest, top);
+  // The parapet is what stands on the edges.
+  const edge = Math.min(...plaza.solids.map((b) => b.min[0]));
+  const parapet = Math.min(...plaza.solids.filter((b) => b.min[0] === edge).map((b) => b.max[1]));
+  expect(highest).toBeGreaterThan(0.4);
+  expect(parapet).toBeGreaterThan(highest + height);
+});
+
+it('whoever walks into a pool can jump out again', () => {
+  const sim = at(plaza, [2, 0, 11], -Math.PI / 2);
+  until(sim, () => sim.body.at[0] > 6);
+  expect(sim.body.on).toBe('pool');
+  until(sim, () => sim.body.at[0] > 9, () => ({ ...ahead, jump: true }));
 });
 
 it('nobody jumps out over the cliffs', () => {
@@ -214,7 +233,8 @@ it('nobody jumps out over the cliffs', () => {
 it('nothing solid stands behind an opening, where it would show through the other world', () => {
   for (const world of worlds) {
     for (const doorway of world.doorways) {
-      for (const b of [...world.solids, ...frame(doorway)]) {
+      const posts = frame(doorway);
+      for (const b of [...world.solids, ...posts]) {
         const [p, q] = [seenFrom(doorway, b.min), seenFrom(doorway, b.max)];
         const apart = [0, 1, 2].some((i) => {
           const [from, to] = [[-OPENING.width / 2, OPENING.width / 2], [0, OPENING.height], [-0.3, 0]][i]!;
@@ -223,8 +243,9 @@ it('nothing solid stands behind an opening, where it would show through the othe
         expect(apart, `${world.name} ${b.of} ${b.min}`).toBe(true);
         // What you walk on, and between, ends just past the sill.
         const reaches = Math.min(p[2]!, q[2]!);
-        const isFloor = b.max[1] === doorway.at[1] && Math.min(p[0]!, q[0]!) < 0.5 && Math.max(p[0]!, q[0]!) > -0.5;
-        if (isFloor || b.of === 'frame') expect(reaches).toBeCloseTo(-SEAM, 9);
+        const isFloor = b.max[1] === doorway.at[1] && Math.max(p[2]!, q[2]!) > 0.01 && reaches < 0.1;
+        const inTheWay = Math.min(p[0]!, q[0]!) < 0.7 && Math.max(p[0]!, q[0]!) > -0.7;
+        if ((isFloor && inTheWay) || posts.includes(b)) expect(reaches).toBeCloseTo(-SEAM, 9);
       }
     }
   }
@@ -236,5 +257,5 @@ it('the leaf is wide open for whoever is near enough to touch it, and ajar for t
     expect(leafAngle(lowDoorway, placedAt(lowDoorway, [Math.cos(a) * end, 0, Math.sin(a) * end]))).toBe(LEAF.open);
   }
   const sim = ajar();
-  expect(leafAngle(hallDoorway, sim.body.at)).toBe(LEAF.ajar);
+  expect(leafAngle(plazaDoorway, sim.body.at)).toBe(LEAF.ajar);
 });

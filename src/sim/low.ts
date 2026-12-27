@@ -2,7 +2,7 @@ import { boxAt, OPENING, SEAM } from './door';
 import type { Box, Doorway, World } from './world';
 import { box, EARTH, LAP } from './world';
 
-/** Turned against the hall's, so that nothing here can count on the two lining up. */
+/** Turned against the plaza's, so that nothing here can count on the two lining up. */
 export const lowDoorway: Doorway = { at: [-14, 0, 0], yaw: Math.PI / 2 };
 
 /** The bottom between the islands. Falling costs the climb back, and never a cut. */
@@ -43,7 +43,7 @@ export const low: World = {
     box('rock', [-18, BED, -5], [-14, -0.5, 5]),
     box('rock', [-14 - SEAM, BED, -5], [-6.5, 0, 5]),
     box('ledge', [-6.5, BED, -4], [-3, -0.9, 3]),
-    // Six metres across and more: too far in the hall, a jump here.
+    // Six metres across and more: too far in the plaza, a jump here.
     box('rock', [3, BED, -4], [10, -0.4, 4]),
     box('rock', [6, BED, 10.5], [12, 1.2, 16]),
     box('rock', [-5, BED, 12], [0.5, 2.6, 18]),

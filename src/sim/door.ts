@@ -5,14 +5,14 @@ import { add, box, minus, turn } from './world';
  * The hole you walk through. It is higher than anybody jumps from its sill, even in the low world, or a jump towards
  * the door would end on top of the leaf or the frame instead of behind it.
  */
-export const OPENING = { width: 1.2, height: 2.9 };
+export const OPENING = { width: 1.5, height: 2.9 };
 /** How far the frame stands out into the world on either side, and how wide its posts are. */
 export const FRAME = { depth: 0.12, width: 0.16 };
 /** Metres that floors and frames go on past the sill, so that no gap shows where two worlds meet. */
 export const SEAM = 0.03;
-export const LEAF = { thickness: 0.05, ajar: 0.62, open: Math.PI / 2 };
+export const LEAF = { thickness: 0.05, ajar: 0.8, open: Math.PI / 2 };
 /** Metres from the door at which the leaf starts to swing, and at which it stands wide open. */
-const SWING = { from: 4.5, to: 2 };
+const SWING = { from: 5, to: 2.2 };
 
 /** One door is a doorway in each of two worlds. The leaf hangs in `inner`, so it swings away from whoever comes from `outer`. */
 export interface Door {
@@ -85,9 +85,9 @@ export function frame(doorway: Doorway): Box[] {
   const outside = inside + FRAME.width;
   const top = OPENING.height + FRAME.width;
   return [
-    boxAt(doorway, 'frame', [-outside, 0, -SEAM], [-inside, top, FRAME.depth]),
-    boxAt(doorway, 'frame', [inside, 0, -SEAM], [outside, top, FRAME.depth]),
-    boxAt(doorway, 'frame', [-inside, OPENING.height, -SEAM], [inside, top, FRAME.depth]),
+    boxAt(doorway, 'gold', [-outside, 0, -SEAM], [-inside, top, FRAME.depth]),
+    boxAt(doorway, 'gold', [inside, 0, -SEAM], [outside, top, FRAME.depth]),
+    boxAt(doorway, 'gold', [-inside, OPENING.height, -SEAM], [inside, top, FRAME.depth]),
   ];
 }
 
@@ -95,7 +95,7 @@ export function frame(doorway: Doorway): Box[] {
 export const openLeaf = (doorway: Doorway): Box =>
   boxAt(
     doorway,
-    'wood',
+    'door',
     [-OPENING.width / 2 - LEAF.thickness, 0, FRAME.depth],
     [-OPENING.width / 2, OPENING.height, FRAME.depth + OPENING.width],
   );

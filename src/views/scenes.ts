@@ -1,102 +1,16 @@
 import * as THREE from 'three';
 import type { Door, Passage } from '../sim/door';
 import { FRAME, frame, LEAF, OPENING } from '../sim/door';
-import type { Box, Doorway, Stuff, World } from '../sim/world';
-
-const colours: Record<Stuff, number> = {
-  plaster: 0xd6cbb6,
-  boards: 0x8f6f52,
-  carpet: 0x9a3b34,
-  wood: 0xb98a55,
-  frame: 0xe9dfca,
-  rock: 0x93a3c2,
-  ledge: 0xb39ac6,
-  cliff: 0x66759a,
-};
-
-/** What each world glows with, as the other one sees it through a door. */
-const glows: Record<World['name'], { colour: number; strength: number }> = {
-  hall: { colour: 0xffb765, strength: 45 },
-  low: { colour: 0x8fb4ff, strength: 110 },
-};
+import type { Box, Doorway, World } from '../sim/world';
+import { turn } from '../sim/world';
+import { LIGHTS, skyBall, stars } from './air';
+import { boxesShape } from './boxes';
+import { city, crags, foliage, islands, mist, motes, water } from './scenery';
+import type { Look, Setting } from './surfaces';
+import { surface } from './surfaces';
 
 /** How far behind an opening its mask reaches. It only has to be more than the near plane, for an eye right on the threshold. */
 const MASK = 0.3;
-
-/** Squares a metre wide, faint, so that you can tell how fast you go over a plain colour. */
-function squares(): THREE.Texture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const pen = canvas.getContext('2d')!;
-  pen.fillStyle = '#fff';
-  pen.fillRect(0, 0, 128, 128);
-  pen.fillStyle = '#f0f0f0';
-  pen.fillRect(0, 0, 64, 64);
-  pen.fillRect(64, 64, 64, 64);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-const texture = squares();
-const paints = new Map<Stuff, THREE.Material>();
-function paint(of: Stuff): THREE.Material {
-  let material = paints.get(of);
-  if (!material) paints.set(of, (material = new THREE.MeshStandardMaterial({ color: colours[of], map: texture, roughness: 0.95, shadowSide: THREE.DoubleSide })));
-  return material;
-}
-
-/**
- * All boxes of one stuff as one mesh, without the parts of their sides that are buried in other boxes: where two boxes
- * meet, those would show as a line. Every side is cut along the edges of all boxes, so that sides that meet share their
- * corners; without that, pixels between them stay open and the other world shows through. The squares are lined up to the world and not to the box.
- */
-function boxesMesh(of: Stuff, all: readonly Box[]): THREE.Mesh {
-  const [points, normals, uvs]: [number[], number[], number[]] = [[], [], []];
-  for (const b of all) {
-    if (b.of !== of) continue;
-    for (const [axis, u, v] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]] as const) {
-      for (const side of [b.min, b.max]) {
-        const at = side[axis];
-        const out = side === b.max ? 1 : -1;
-        const over = all.filter(
-          (o) =>
-            o !== b &&
-            (out > 0 ? o.min[axis] <= at && o.max[axis] > at : o.min[axis] < at && o.max[axis] >= at) &&
-            [u, v].every((i) => o.min[i]! < b.max[i]! && o.max[i]! > b.min[i]!),
-        );
-        const cuts = (i: 0 | 1 | 2): number[] =>
-          [...new Set(all.flatMap((o) => [o.min[i], o.max[i]]))].filter((c) => c >= b.min[i] && c <= b.max[i]).sort((p, q) => p - q);
-        const [us, vs] = [cuts(u), cuts(v)];
-        for (let i = 1; i < us.length; i++) {
-          for (let j = 1; j < vs.length; j++) {
-            const [u0, u1, v0, v1] = [us[i - 1]!, us[i]!, vs[j - 1]!, vs[j]!];
-            const [um, vm] = [(u0 + u1) / 2, (v0 + v1) / 2];
-            if (over.some((o) => o.min[u] < um && o.max[u] > um && o.min[v] < vm && o.max[v] > vm)) continue;
-            const corners = [[u0, v0], [u1, v0], [u1, v1], [u0, v0], [u1, v1], [u0, v1]] as [number, number][];
-            for (const [cu, cv] of out > 0 ? corners : corners.reverse()) {
-              const p = [0, 0, 0];
-              [p[axis], p[u], p[v]] = [at, cu, cv];
-              points.push(...p);
-              normals.push(...[0, 1, 2].map((k) => (k === axis ? out : 0)));
-              // Seen from above by x and z, from the side by whichever runs along it and up.
-              uvs.push((axis === 0 ? p[2]! : p[0]!) / 2, (axis === 1 ? p[2]! : p[1]!) / 2);
-            }
-          }
-        }
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  const mesh = new THREE.Mesh(geometry, paint(of));
-  mesh.castShadow = mesh.receiveShadow = true;
-  return mesh;
-}
 
 /** The inside of a shallow box behind the opening. It paints nothing, but whatever is behind it isn't painted either, so what was there before stays: the other world. */
 function mask(): THREE.Mesh {
@@ -108,138 +22,168 @@ function mask(): THREE.Mesh {
   return mesh;
 }
 
-/** Light that comes through the opening from the world behind. */
-function glow(from: World['name']): THREE.SpotLight {
-  const { colour, strength } = glows[from];
-  const light = new THREE.SpotLight(colour, strength, 14, 1.2, 0.4);
-  // To the side the leaf opens on, or a door that is ajar would let nothing through.
-  light.position.set(from === 'low' ? -0.35 : -0.1, 2.4, -1.1);
-  light.target.position.set(0, 0.2, 2);
-  light.castShadow = true;
-  light.shadow.mapSize.set(1024, 1024);
-  light.shadow.camera.near = 0.05;
-  light.shadow.bias = -0.002;
-  light.shadow.normalBias = 0.02;
-  light.add(light.target);
-  light.target.position.sub(light.position);
-  return light;
-}
-
-function sky(): THREE.Group {
-  const group = new THREE.Group();
-  const dome = new THREE.SphereGeometry(150, 32, 24);
-  const top = new THREE.Color(0x070b1c);
-  const low = new THREE.Color(0x2b3a6b);
-  const { position } = dome.attributes as { position: THREE.BufferAttribute };
-  const shades = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) low.clone().lerp(top, Math.min(1, Math.max(0, position.getY(i) / 80))).toArray(shades, i * 3);
-  dome.setAttribute('color', new THREE.BufferAttribute(shades, 3));
-  group.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-
-  const stars = new Float32Array(900 * 3);
-  // Even round the sky, then shaken, the same every time.
-  for (let i = 0; i < 900; i++) {
-    const shake = (k: number): number => ((Math.sin(i * k) * 43758.5453) % 1) * 0.12;
-    const y = 1 - (i + 0.5) / 900;
-    const round = i * 2.39996 + shake(12.9898);
-    const flat = Math.sqrt(1 - y * y);
-    new THREE.Vector3(Math.cos(round) * flat + shake(78.233), y, Math.sin(round) * flat + shake(37.719)).setLength(145).toArray(stars, i * 3);
-  }
-  const points = new THREE.BufferGeometry();
-  points.setAttribute('position', new THREE.BufferAttribute(stars, 3));
-  group.add(new THREE.Points(points, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.6, sizeAttenuation: false })));
-
-  const moon = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshBasicMaterial({ color: 0xf4f0dd }));
-  moon.position.copy(MOON).setLength(140);
-  moon.lookAt(0, 0, 0);
-  group.add(moon);
-  return group;
-}
-
-/** Which way the moon is: ahead and a little to the left of whoever steps out of the door. */
-const MOON = new THREE.Vector3(1, 0.5, -0.42);
-
-function lights(of: World['name']): THREE.Object3D[] {
-  if (of === 'hall') {
-    const lamp = new THREE.SpotLight(0xffe9c9, 120, 0, 1.25, 0.6);
-    lamp.position.set(0, 4.1, 1.5);
-    lamp.target.position.set(0, 0, 1);
-    lamp.castShadow = true;
-    lamp.shadow.mapSize.set(2048, 2048);
-    lamp.shadow.camera.near = 0.2;
-    lamp.shadow.bias = -0.001;
-    return [new THREE.HemisphereLight(0xfff3e2, 0xb09a84, 1.7), lamp, lamp.target];
-  }
-  const moonlight = new THREE.DirectionalLight(0xbfd0ff, 2.6);
-  moonlight.position.copy(MOON).setLength(80);
-  moonlight.castShadow = true;
-  moonlight.shadow.mapSize.set(2048, 2048);
-  Object.assign(moonlight.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 160 });
-  moonlight.shadow.bias = -0.0005;
-  moonlight.shadow.normalBias = 0.05;
-  return [new THREE.HemisphereLight(0x8a9cd8, 0x4a5688, 1.6), moonlight];
+/** Sun or moon, with a shadow that covers so many metres each way round the middle. */
+function light(of: World['name'], reach: number, middle: readonly [number, number, number]): THREE.Object3D[] {
+  const { towards, colour, strength } = LIGHTS[of];
+  const lamp = new THREE.DirectionalLight(colour, strength);
+  lamp.target.position.set(...middle);
+  lamp.position.copy(towards).multiplyScalar(90).add(lamp.target.position);
+  lamp.castShadow = true;
+  lamp.shadow.mapSize.set(4096, 4096);
+  Object.assign(lamp.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 180 });
+  lamp.shadow.bias = -0.0004;
+  lamp.shadow.normalBias = 0.03;
+  return [lamp, lamp.target];
 }
 
 /** One world as Three.js draws it. */
 export class WorldScene {
   readonly scene = new THREE.Scene();
+  /** Whether anything in it mirrors the rest. */
+  readonly polished: boolean;
   /** Goes where the eye goes, so that it never gets nearer. */
-  readonly sky: THREE.Group | null;
+  private readonly sky = new THREE.Group();
+  private readonly setting: Setting;
+  private readonly looks = new Map<Look, THREE.Material>();
+  /** What the mirrors are part of. It is below everything they mirror. */
+  private readonly ground: THREE.Object3D[] = [];
   private readonly masks = new Map<Doorway, THREE.Mesh>();
   private readonly leaves: { door: Door; hinge: THREE.Group }[] = [];
+  private shaded = false;
 
-  constructor(world: World, ways: readonly Passage[]) {
-    this.scene.add(...lights(world.name));
-    this.sky = world.name === 'low' ? sky() : null;
-    if (this.sky) this.scene.add(this.sky);
+  constructor(world: World, [way]: readonly Passage[], renderer: THREE.WebGLRenderer) {
+    const { name } = world;
+    this.setting = {
+      time: { value: 0 },
+      mirror: { value: null },
+      size: { value: new THREE.Vector2(1, 1) },
+      toDoor: { value: new THREE.Matrix4() },
+      beamFrom: { value: new THREE.Vector3(0, 0, 1) },
+      beamWay: { value: new THREE.Vector3(0, 0, -1) },
+      beamColour: { value: new THREE.Color(0) },
+      opening: { value: new THREE.Vector2(OPENING.width, OPENING.height) },
+      leaf: { value: new THREE.Vector4(1e3, 1e3, 0, 1) },
+    };
+    this.polished = world.solids.some((b) => b.of === 'paving');
+    const ball = skyBall(name, this.setting.time);
+    this.sky.add(ball);
+    this.light(renderer, ball);
+    if (name === 'low') this.sky.add(stars());
+    this.scene.add(this.sky);
+
     const boxes = [...world.solids, ...world.doorways.flatMap(frame)];
-    for (const of of new Set(boxes.map((b) => b.of))) this.scene.add(boxesMesh(of, boxes));
-    for (const { door, here, world: beyond } of ways) {
-      const side = new THREE.Group();
-      side.position.set(...here.at);
-      side.rotation.y = here.yaw;
-      const hole = mask();
-      this.masks.set(here, hole);
-      side.add(hole, glow(beyond.name));
-      this.scene.add(side);
-      this.hangLeaf(door, here);
+    const rocks = crags(boxes, world.doorways[0]!.at);
+    for (const of of new Set(boxes.map((b) => b.of))) {
+      if (of === 'leaves') continue;
+      const mesh = this.add(of, boxesShape(of, boxes, of === 'rock' || of === 'ledge' || of === 'cliff' ? rocks : undefined));
+      if (of === 'paving' || of === 'pool' || of === 'light') this.ground.push(mesh);
     }
+    if (name === 'plaza') this.furnish(world.solids);
+    else {
+      this.scene.add(...light(name, 50, [-2, -3, 2]));
+      this.add('cliff', islands()).castShadow = false;
+      this.scene.add(motes(this.setting.time, [-13, 0.2, -9], [8, 6, 9], 260, new THREE.Color(0.7, 1.1, 2)));
+    }
+    if (way) this.hangDoor(way);
     // Everything is drawn once at the start, so that nothing is left to load when you turn round or step through.
     this.scene.traverse((o) => (o.frustumCulled = false));
   }
 
-  /** The leaf is in the inner world. The outer one gets only its shadow, where its glow passes the leaf on the way in. */
-  private hangLeaf(door: Door, here: Doorway): void {
-    const hinge = new THREE.Group();
-    hinge.position.set(-OPENING.width / 2, 0, FRAME.depth);
-    const leaf = new THREE.Mesh(
-      new THREE.BoxGeometry(OPENING.width, OPENING.height, LEAF.thickness).translate(OPENING.width / 2, OPENING.height / 2, LEAF.thickness / 2),
-      paint('wood'),
-    );
-    leaf.castShadow = leaf.receiveShadow = true;
+  private furnish(solids: readonly Box[]): void {
+    const { towers, gardens, bridges } = city();
+    this.scene.add(...light('plaza', 27, [0, 0, 4]));
+    for (const mesh of [this.add('city', towers), this.add('hedge', gardens), this.add('marble', bridges)]) mesh.castShadow = mesh.receiveShadow = false;
+    this.add('leaves', foliage(solids.filter((b) => b.of === 'leaves')));
+    for (const pool of solids.filter((b) => b.of === 'pool')) {
+      const mesh = this.add('water', water(pool));
+      mesh.castShadow = false;
+      this.ground.push(mesh);
+    }
+    this.scene.add(motes(this.setting.time, [-9, 0.3, 0.4], [9, 4, 14], 220, new THREE.Color(1.6, 1.2, 0.7)));
+  }
+
+  /** What comes from the sky all round, taken from the sky itself, without the sun, which has a light of its own. */
+  private light(renderer: THREE.WebGLRenderer, ball: ReturnType<typeof skyBall>): void {
+    const from = new THREE.PMREMGenerator(renderer);
+    const { disc } = ball.material.uniforms as { disc: THREE.IUniform<number> };
+    const alone = new THREE.Scene();
+    disc.value = 0;
+    alone.add(ball);
+    this.scene.environment = from.fromScene(alone, 0.02, 1, 1000).texture;
+    this.scene.environmentIntensity = this.polished ? 0.8 : 0.75;
+    disc.value = 1;
+    this.sky.add(ball);
+    from.dispose();
+  }
+
+  private look(of: Look, world: World['name']): THREE.Material {
+    let look = this.looks.get(of);
+    if (!look) this.looks.set(of, (look = surface(of, world, this.setting)));
+    return look;
+  }
+
+  private add(of: Look, shape: THREE.BufferGeometry, to: THREE.Object3D = this.scene): THREE.Mesh {
+    const mesh = new THREE.Mesh(shape, this.look(of, this.polished ? 'plaza' : 'low'));
+    mesh.castShadow = mesh.receiveShadow = true;
+    to.add(mesh);
+    return mesh;
+  }
+
+  private hangDoor({ door, here, there, world: beyond }: Passage): void {
     const side = new THREE.Group();
     side.position.set(...here.at);
     side.rotation.y = here.yaw;
-    if (here === door.outer) {
-      leaf.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-      side.rotation.y += Math.PI;
-    } else {
-      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, LEAF.thickness + 0.14).translate(OPENING.width - 0.1, 1.02, LEAF.thickness / 2), paint('frame'));
-      hinge.add(knob);
-    }
-    hinge.add(leaf);
-    side.add(hinge);
+    side.updateMatrixWorld();
+    const hole = mask();
+    this.masks.set(here, hole);
+    side.add(hole, mist(this.setting.time, here === door.inner ? 1 : -1, beyond.name === 'low' ? new THREE.Color(0.62, 0.74, 1) : new THREE.Color(0.30, 0.36, 0.52)));
     this.scene.add(side);
+
+    // The other world's light, told as this side of the door would.
+    const { towards, colour, strength, through } = LIGHTS[beyond.name];
+    const round = there.yaw - here.yaw + Math.PI;
+    const from = turn(towards.toArray(), -round);
+    this.setting.toDoor.value.copy(side.matrixWorld).invert();
+    this.setting.beamFrom.value.set(...from);
+    this.setting.beamWay.value.set(...turn(from, -here.yaw));
+    this.setting.beamColour.value.copy(colour).multiplyScalar(strength * through);
+
+    const hinge = new THREE.Group();
     this.leaves.push({ door, hinge });
+    if (here === door.outer) return;
+    hinge.position.set(-OPENING.width / 2, 0, FRAME.depth);
+    this.add('door', new THREE.BoxGeometry(OPENING.width, OPENING.height, LEAF.thickness).translate(OPENING.width / 2, OPENING.height / 2, LEAF.thickness / 2), hinge);
+    this.add('gold', new THREE.BoxGeometry(0.05, 0.42, LEAF.thickness + 0.16).translate(OPENING.width - 0.13, 1.1, LEAF.thickness / 2), hinge);
+    side.add(hinge);
+  }
+
+  /** Before each picture: what time it is, where the eye is, and how far the doors are open. Says whether the shadows have to be drawn anew. */
+  ready(time: number, eye: THREE.Vector3, angleOf: (door: Door) => number): boolean {
+    let moved = !this.shaded;
+    this.shaded = true;
+    this.setting.time.value = time;
+    this.sky.position.copy(eye);
+    for (const { door, hinge } of this.leaves) {
+      const angle = angleOf(door);
+      // Three.js turns +x towards -z. In the outer world nothing hangs on it.
+      if (hinge.children.length && hinge.rotation.y !== -angle) moved = true;
+      hinge.rotation.y = -angle;
+      // The leaf is in the inner world. Seen from the outer one it stands behind the opening, half a turn round.
+      const s = this.masks.has(door.inner) ? 1 : -1;
+      this.setting.leaf.value.set((-s * OPENING.width) / 2, s * FRAME.depth, s * Math.cos(angle) * OPENING.width, s * Math.sin(angle) * OPENING.width);
+    }
+    return moved;
+  }
+
+  /** What the polished floor shows, and the size of the picture it is part of. Without one, the ground is left out. */
+  reflect(mirror: THREE.Texture | null, size: THREE.Vector2): void {
+    this.setting.mirror.value = mirror;
+    this.setting.size.value.copy(size);
+    for (const part of this.ground) part.visible = mirror !== null;
   }
 
   /** Through that doorway you look into this world, so nothing is cut out there. */
   lookInThrough(doorway: Doorway | null): void {
     for (const [d, hole] of this.masks) hole.visible = d !== doorway;
-  }
-
-  swing(angleOf: (door: Door) => number): void {
-    // Three.js turns +x towards -z.
-    for (const { door, hinge } of this.leaves) hinge.rotation.y = -angleOf(door);
   }
 }
