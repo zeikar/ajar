@@ -1,4 +1,4 @@
-import type { Intent, Look } from '../sim/sim';
+import type { Intent, Look } from '../sim/someone';
 import type { Mind } from './mind';
 
 /** Radians per pixel. */
@@ -49,6 +49,8 @@ export class Keyboard implements Mind {
       walk: { right: Number(down('right')) - Number(down('left')), ahead: Number(down('ahead')) - Number(down('back')) },
       look: { left: 0, up: 0 },
       jump,
+      // Nobody sees their own hand yet, so there is no key for it.
+      wave: false,
     };
   }
 

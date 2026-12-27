@@ -4,12 +4,12 @@ import { ajar, doors, worlds } from '../sim/ajar';
 import { low } from '../sim/low';
 import { neon } from '../sim/neon';
 import { plaza } from '../sim/plaza';
-import type { Intent } from '../sim/sim';
 import { Sim } from '../sim/sim';
+import type { Intent } from '../sim/someone';
 import type { Vec, World } from '../sim/world';
 import { Gait } from './gait';
 
-const ahead: Intent = { walk: { right: 0, ahead: 1 }, look: { left: 0, up: 0 }, jump: false };
+const ahead: Intent = { walk: { right: 0, ahead: 1 }, look: { left: 0, up: 0 }, jump: false, wave: false };
 const still: Intent = { ...ahead, walk: { right: 0, ahead: 0 } };
 
 /** One picture later, at sixty a second. */

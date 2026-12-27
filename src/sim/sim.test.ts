@@ -6,12 +6,13 @@ import { carry, carryVelocity, FRAME, frame, goesThrough, leafAngle, LEAF, OPENI
 import { low, lowDoorway } from './low';
 import { neon, SIGHT } from './neon';
 import { leftDoorway as plazaDoorway, plaza } from './plaza';
-import type { Intent } from './sim';
-import { BODY, DT, JUMP, Sim } from './sim';
+import { Sim } from './sim';
+import type { Intent } from './someone';
+import { BODY, DT, JUMP } from './someone';
 import type { Doorway, Vec, World } from './world';
 import { EARTH, turn } from './world';
 
-const still: Intent = { walk: { right: 0, ahead: 0 }, look: { left: 0, up: 0 }, jump: false };
+const still: Intent = { walk: { right: 0, ahead: 0 }, look: { left: 0, up: 0 }, jump: false, wave: false };
 const ahead: Intent = { ...still, walk: { right: 0, ahead: 1 } };
 const at = (world: World, where: Vec, yaw = 0): Sim => new Sim(worlds, doors, { world, at: where, yaw, pitch: 0 });
 const far = (a: Vec, b: Vec): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -198,7 +199,7 @@ it('whoever falls to the bottom can climb out again, to the door', () => {
       const { look, walk } = walkTo(goal, sim.body.at, sim.body.yaw);
       // Slower the nearer it is, because nothing stops a body in the air.
       const ahead = walk.ahead * Math.min(1, Math.hypot(sim.body.at[0] - goal[0], sim.body.at[2] - goal[2]) / 3);
-      sim.step({ look, walk: { right: 0, ahead }, jump: sim.body.at[1] < goal[1] - 0.1 });
+      sim.step({ ...still, look, walk: { right: 0, ahead }, jump: sim.body.at[1] < goal[1] - 0.1 });
       expect(steps++, `${goal}`).toBeLessThan(30 / DT);
     }
   }
@@ -215,7 +216,7 @@ const ground = ([x, y, z]: Vec): boolean => neon.solids.some((b) => b.of !== 'to
 /** What somebody does who runs on along the road, the way of +x or -x, keeps to its middle and jumps where it ends. */
 function rush({ body: { at: here, velocity: v, yaw, on } }: Sim, way: 1 | -1): Intent {
   const { look, walk } = walkTo([here[0] + way * 30, 0, 0], here, yaw);
-  return { look, walk, jump: on !== null && v[0] * way > 1 && !ground([here[0] + way * 0.6, here[1], here[2]]) };
+  return { ...still, look, walk, jump: on !== null && v[0] * way > 1 && !ground([here[0] + way * 0.6, here[1], here[2]]) };
 }
 
 it('the neon road goes on for ever, and home again from anywhere on it', () => {

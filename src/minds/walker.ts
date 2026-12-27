@@ -1,6 +1,6 @@
 import { placedAt } from '../sim/door';
-import type { Intent, Senses } from '../sim/sim';
-import { DT } from '../sim/sim';
+import type { Intent, Senses } from '../sim/someone';
+import { DT } from '../sim/someone';
 import type { Doorway, Vec } from '../sim/world';
 import type { Mind } from './mind';
 
@@ -38,5 +38,6 @@ export function walkTo(goal: Vec, at: Vec, yaw: number): Intent {
     walk: { right: 0, ahead: Math.abs(left) < 0.3 ? 1 : 0 },
     look: { left: Math.min(most, Math.max(-most, left)), up: 0 },
     jump: false,
+    wave: false,
   };
 }

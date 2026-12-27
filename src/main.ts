@@ -1,7 +1,7 @@
 import './style.css';
 import { Keyboard } from './minds/keyboard';
 import { ajar } from './sim/ajar';
-import { DT } from './sim/sim';
+import { DT } from './sim/someone';
 import { language, text } from './text';
 import { Gait } from './views/gait';
 import { PlainMap } from './views/map';
