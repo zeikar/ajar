@@ -1,7 +1,10 @@
 import { home, inside } from '../sim/home';
-import type { World } from '../sim/world';
+import type { Vec, World } from '../sim/world';
 
 const { from: [x0, y0, z0], to: [x1, y1, z1], pane: high } = inside;
+/** The middle of the lamp that hangs over the table, and of the line of light on the wall across from the shelf, with half of its length. */
+export const PENDANT: Vec = [58, y0 + 2.4, 38.4];
+export const NEON: { at: Vec; half: number } = { at: [57.9, y0 + 2.5, z1 - 0.06], half: 1.2 };
 const vec = (...n: number[]): string => `vec${n.length}(${n.map((c) => c.toFixed(3)).join()})`;
 
 /**
@@ -25,6 +28,13 @@ float sees(vec3 p, vec3 n, vec3 a, vec3 b, vec3 c, vec3 d) {
   return max(0.0, (whole * whole + dot(f, n)) / (whole + 1.0));
 }
 float corner(float far, float across) { return 1.0 - 0.34 * exp(-max(0.0, far) / 0.45) * (1.0 - abs(across)); }
+// What comes from the lamp over the table and from the line of light on the wall, which is pink at its one end and blue at the other.
+float glow(vec3 off, vec3 n, float size) { float far = dot(off, off); return (0.3 + 0.7 * max(0.0, dot(off, n) / sqrt(far))) * size / (size + far); }
+vec3 lamps(vec3 p, vec3 n) {
+  float x = clamp(p.x - ${NEON.at[0].toFixed(2)}, ${(-NEON.half).toFixed(2)}, ${NEON.half.toFixed(2)});
+  vec3 pink = mix(vec3(0.10, 0.75, 1.0), vec3(1.0, 0.16, 0.75), 0.5 + 0.5 * x / ${NEON.half.toFixed(2)});
+  return vec3(1.0, 0.66, 0.36) * 0.9 * glow(${vec(...PENDANT)} - p, n, 0.5) + pink * 1.3 * glow(${vec(...NEON.at)} + vec3(x, 0.0, 0.0) - p, n, 0.06);
+}
 float within(vec3 p) { return step(${x0.toFixed(2)}, p.x) * step(p.x, ${(x1 + 1).toFixed(2)}) * step(${(y0 - 0.05).toFixed(2)}, p.y) * step(p.y, ${(y1 + 0.05).toFixed(2)}) * step(${(z0 - 0.05).toFixed(2)}, p.z) * step(p.z, ${(z1 + 0.05).toFixed(2)}); }
 float shut(vec3 p, vec3 n) {
   float open = corner(p.y - ${y0.toFixed(2)}, n.y) * corner(${y1.toFixed(2)} - p.y, n.y) * corner(p.z - ${z0.toFixed(2)}, n.z) * corner(${z1.toFixed(2)} - p.z, n.z) * corner(${x1.toFixed(2)} - p.x, n.x);
@@ -45,7 +55,7 @@ if (within(vPlace) > 0.5) {
   float window = sees(p, n, ${vec(x0, y0, z0)}, ${vec(x0, high, z0)}, ${vec(x0, high, z1)}, ${vec(x0, y0, z1)});
   float ground = n.y > 0.9 && p.y < ${(y0 + 0.1).toFixed(2)} ? 0.0 : sees(p, n, ${vec(x0, y0, z0 + 1.5)}, ${vec(x0, y0, z1 - 1)}, ${vec(x0 + 5, y0, z1 - 4)}, ${vec(x0 + 5, y0, z0 + 1)});
   float open = shut(vPlace, n);
-  vec3 light = vec3(1.02, 1.05, 1.08) * window * 1.6 + vec3(1.2, 0.8, 0.5) * ground + vec3(0.62, 0.565, 0.50);
+  vec3 light = vec3(1.02, 1.05, 1.08) * window * 1.6 + vec3(1.2, 0.8, 0.5) * ground + vec3(0.62, 0.565, 0.50) + lamps(p, n);
   // Eyes get used to it: right by the window it is hardly brighter than further in.
   light = 0.85 * (1.0 - exp(-light / 0.85)) * open;
   reflectedLight.indirectDiffuse = light * diffuseColor.rgb * (1.0 - metalnessFactor);

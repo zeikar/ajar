@@ -17,7 +17,7 @@ export const unit = (a: Vec): Vec => {
   const far = long(a) || 1;
   return [a[0] / far, a[1] / far, a[2] / far];
 };
-const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const same = (a: Vec, b: Vec): boolean => long(less(a, b)) < 1e-6;
 /** Two ways square to one and to each other. */
 function beside(way: Vec): [Vec, Vec] {
@@ -75,6 +75,9 @@ export function square(round: number): Outline {
 
 /** What much of it is dyed with. */
 export const CREAM: Vec = [0.72, 0.65, 0.53];
+export const MOSS: Vec = [0.115, 0.175, 0.035];
+export const TERRACOTTA: Vec = [0.5, 0.19, 0.09];
+export const SOIL: Vec = [0.05, 0.03, 0.018];
 /** Which way the grain runs, the longer the lighter the wood. */
 const OAK = 1.12;
 export const X: Vec = [OAK, 0, 0];

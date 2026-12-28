@@ -46,6 +46,8 @@ function room(): Box[] {
     part('plaster', [WINDOW, PANE, NORTH], [WINDOW + THICK, CEILING, SOUTH]),
     // The coat on the wall, which stands out from it. Up to the ceiling, or something could be put on top and would hang in the air.
     part('thing', [59.62, 0.56, NORTH], [60.18, CEILING, NORTH + 0.27]),
+    // The chair that hangs by the window, up to the ceiling for the same reason.
+    part('thing', [55, 0.42, 35.4], [55.9, CEILING, 36.4]),
     // The window stands open in the middle.
     ...([[NORTH, 36.9], [43.1, SOUTH]] as const).flatMap(([z0, z1]) => [
       part('pane', [WINDOW + 0.12, 0, z0], [WINDOW + 0.16, PANE, z1]),
@@ -107,10 +109,29 @@ const things: readonly (Thing & Place)[] = [
   { name: 'stool', parts: solid([[-0.22, 0, -0.22], [0.22, 0.45, 0.22]]), ...at(51.3, 37.9) },
   { ...plant, ...at(55, 44.9, 2) },
   { ...plant, name: 'plant 2', ...at(61.9, NORTH + 0.6) },
-  { name: 'fern', parts: solid([[-0.11, 0, -0.11], [0.11, 0.18, 0.11]]), ...at(58, 38.7, -1, 0.36) },
-  { name: 'bowl', parts: solid([[-0.15, 0, -0.15], [0.15, 0.09, 0.15]]), ...at(57.9, 38.1, -1, 0.36) },
+  { name: 'fern', parts: solid([[-0.11, 0, -0.11], [0.11, 0.18, 0.11]]), ...at(58, 38.9, -1, 0.36) },
+  { name: 'bowl', parts: solid([[-0.15, 0, -0.15], [0.15, 0.09, 0.15]]), ...at(57.95, 38.03, -1, 0.36) },
   { name: 'lamp', parts: solid([[-0.12, 0, -0.12], [0.12, 0.26, 0.12]]), ...at(56.75, NORTH + 0.2, 0, 0.98) },
   { name: 'books', parts: solid([[-0.15, 0, -0.11], [0.15, 0.12, 0.11]]), ...at(57.7, NORTH + 0.2, 0, 0.54) },
+  // Along the wall across from the shelf, on the side of the door.
+  { name: 'workbench', parts: solid([[-1.2, 0.8, -0.3], [1.2, 0.86, 0.3]], ...legs(1.16, 0.26, 0.8, 0.09)), ...at(57.9, SOUTH - 0.33, 2) },
+  { name: 'trunk', parts: solid([[-0.4, 0, -0.21], [0.4, 0.42, 0.21]]), ...at(57.45, SOUTH - 0.3, 2) },
+  { name: 'telescope', parts: solid([[-0.27, 0, -0.12], [0.27, 0.42, 0.12]]), ...at(57, SOUTH - 0.33, 2, 0.86) },
+  { name: 'map', parts: solid([[-0.3, 0, -0.21], [0.3, 0.02, 0.21]]), ...at(57.7, SOUTH - 0.33, 2, 0.86) },
+  { name: 'herbs', parts: solid([[-0.2, 0, -0.08], [0.2, 0.24, 0.08]]), ...at(58.3, SOUTH - 0.13, 2, 0.86) },
+  { name: 'desk lamp', parts: solid([[-0.12, 0, -0.12], [0.12, 0.48, 0.12]]), ...at(58.85, SOUTH - 0.3, 2, 0.86) },
+  { name: 'map basket', parts: solid([[-0.15, 0, -0.15], [0.15, 0.45, 0.15]]), ...at(59.4, SOUTH - 0.25, 2) },
+  { name: 'cabinet', parts: solid([[-0.6, 0, -0.22], [0.6, 0.55, 0.22]]), ...at(60.5, SOUTH - 0.25, 2) },
+  { name: 'globe', parts: solid([[-0.15, 0, -0.15], [0.15, 0.42, 0.15]]), ...at(60.15, SOUTH - 0.25, 2, 0.55) },
+  { name: 'turntable', parts: solid([[-0.22, 0, -0.17], [0.22, 0.14, 0.17]]), ...at(60.75, SOUTH - 0.25, 2, 0.55) },
+  { name: 'palm', parts: solid([[-0.2, 0, -0.2], [0.2, 0.42, 0.2]], [[-0.1, 0.42, -0.1], [0.1, 1.6, 0.1]]), ...at(61.95, SOUTH - 0.55, 2) },
+  { name: 'monstera', parts: solid([[-0.19, 0, -0.19], [0.19, 0.36, 0.19]], [[-0.12, 0.36, -0.12], [0.12, 0.9, 0.12]]), ...at(62.1, 41.45, -1) },
+  { name: 'pouf', parts: solid([[-0.28, 0, -0.28], [0.28, 0.36, 0.28]]), ...at(56.3, 40.1) },
+  { name: 'tea', parts: solid([[-0.22, 0, -0.15], [0.22, 0.18, 0.15]]), ...at(58, 38.42, 0, 0.36) },
+  // On the shelf, from the first two worlds.
+  { name: 'rocks', parts: solid([[-0.2, 0, -0.12], [0.2, 0.17, 0.12]]), ...at(56.7, NORTH + 0.2, 0, 0.54) },
+  { name: 'crystal', parts: solid([[-0.1, 0, -0.1], [0.1, 0.32, 0.1]]), ...at(57.6, NORTH + 0.2, 0, 0.98) },
+  { name: 'succulent', parts: solid([[-0.08, 0, -0.08], [0.08, 0.17, 0.08]]), ...at(57.75, NORTH + 0.2, 0, 1.42) },
 ];
 
 /** Your own place. Its rule is that whatever you put down stays there. */

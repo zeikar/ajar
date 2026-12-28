@@ -3,8 +3,12 @@ import type { Vec } from '../sim/world';
 import { shaken } from '../sim/world';
 import type { Part } from './city';
 import { COATS } from './coats';
+import { tools } from './desk';
 import type { Bend, Form } from './forms';
 import { chain, CREAM, leaflet, Model, moved, plus, soft, unit, X, Y, Z } from './forms';
+import { hanging } from './greenery';
+import { neon, pendant, swing } from './keepsakes';
+import { mat } from './lounge';
 import { between, blocks } from './scenery';
 
 const { PI, sin, cos, abs, max } = Math;
@@ -176,6 +180,7 @@ function build(): readonly Part[] {
   wardrobe(it, 59.25, 60.55, 3.74);
   const ceiling = cove(it);
   vines(it);
+  for (const add of [tools, hanging, neon, pendant, swing, mat]) add(it);
   const parts = [...it.parts(), ceiling];
   for (const { shape } of parts) shape.translate(0, homeDoorway.at[1], 0);
   return parts;

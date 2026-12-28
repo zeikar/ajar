@@ -2,7 +2,7 @@ import type { Pose } from './door';
 import type { Body, Someone } from './someone';
 import { BODY } from './someone';
 import type { Area, Box, Place, Thing, Vec, World } from './world';
-import { add, box, boxAt, entry, turn } from './world';
+import { add, box, boxAt, entry, minus, turn } from './world';
 
 /** How far from the eyes something can be picked up and put down, in metres. */
 const REACH = 3;
@@ -45,6 +45,8 @@ export class Things {
   moves = 0;
   private readonly solids = new Map<World, readonly Box[]>();
   private readonly using = new Set<Someone>();
+  /** What is nowhere yet. */
+  private readonly out = new Set<Kept>();
 
   /** `standing` is everything solid that stays where it is. */
   constructor(worlds: readonly World[], private readonly standing: ReadonlyMap<World, readonly Box[]>) {
@@ -58,7 +60,7 @@ export class Things {
   }
 
   private settle(world: World): void {
-    this.solids.set(world, [...this.standing.get(world)!, ...this.all.filter((t) => t.world === world && !t.by).flatMap((t) => boxesAt(t, t))]);
+    this.solids.set(world, [...this.standing.get(world)!, ...this.all.filter((t) => t.world === world && !t.by && !this.out.has(t)).flatMap((t) => boxesAt(t, t))]);
   }
 
   held(by: Someone): Kept | null {
@@ -133,10 +135,10 @@ export class Things {
     }
   }
 
-  /** Whether something could stand there: with something under each of its corners, and in nobody's way. */
+  /** Whether something that stands nowhere now could stand there: with something under each of its corners, and in nobody's way. */
   private fits(thing: Kept, place: Place, bodies: readonly Pose[]): boolean {
     const boxes = boxesAt(thing, place);
-    const solids = this.solidsOf(thing.world).filter((b) => thing.by || !boxesAt(thing, thing).some((o) => same(o, b)));
+    const solids = this.solidsOf(thing.world);
     const [x0, z0, x1, z1] = foot(boxes);
     const stands = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].every(([x, z]) =>
       solids.some(({ min, max }) => Math.abs(max[1] - place.at[1]) < HAIR && x! > min[0] - HAIR && x! < max[0] + HAIR && z! > min[2] - HAIR && z! < max[2] + HAIR),
@@ -155,35 +157,72 @@ export class Things {
   }
 
   /**
-   * Puts everything where it was. It comes from outside, so it may be anything. What makes no sense there, because the
-   * room is another one by now, say, stays where it is at first, and if something else is in its way there, so does everything.
+   * Puts everything where it was. It comes from outside, so it may be anything. What makes no sense there goes to its
+   * first place, and so does what is new since the last visit. Whatever was put somewhere by hand comes before that, so
+   * if the first place is taken, or what bore it there is gone, it goes to the nearest one with room (`near`).
    */
   arrange(places: Arrangement): void {
-    const first = this.all.map(({ at, yaw }) => ({ at, yaw }));
+    const first = new Map<Kept, Place>(this.all.map((thing) => [thing, { at: thing.at, yaw: thing.yaw }]));
+    const last = new Map<Kept, Place>();
     for (const thing of this.all) {
       const place = places[thing.name];
       const [x, y, z, turns] = Array.isArray(place) ? (place as number[]) : [];
-      if ([x, y, z, turns].every(Number.isFinite)) Object.assign(thing, { at: [x!, y!, z!], yaw: (Math.round(turns!) * Math.PI) / 2 });
+      if ([x, y, z, turns].every(Number.isFinite)) last.set(thing, { at: [x!, y!, z!], yaw: (Math.round(turns!) * Math.PI) / 2 });
+      this.out.add(thing);
     }
     for (const { world } of this.all) this.settle(world);
-    // From the ground up, since one thing may stand on another.
-    const order = this.all.map((thing, i) => ({ thing, at: first[i]! })).sort((a, b) => a.thing.at[1] - b.thing.at[1]);
-    for (const { thing, at } of order) {
-      if (this.fits(thing, thing, [])) continue;
-      Object.assign(thing, at);
+    const put = (thing: Kept, place: Place | undefined): void => {
+      if (!place || !this.fits(thing, place, [])) return;
+      Object.assign(thing, place);
+      this.out.delete(thing);
       this.settle(thing.world);
+    };
+    // From the ground up, since one thing may stand on another.
+    for (const of of [last, first]) {
+      const left = [...of].filter(([thing]) => this.out.has(thing)).sort(([, a], [, b]) => a.at[1] - b.at[1]);
+      for (const [thing, place] of left) put(thing, place);
     }
-    if (order.every(({ thing }) => this.fits(thing, thing, []))) return;
-    for (const { thing, at } of order) Object.assign(thing, at);
-    for (const { world } of this.all) this.settle(world);
+    for (const thing of [...this.out].sort((a, b) => first.get(a)!.at[1] - first.get(b)!.at[1])) put(thing, this.near(thing, first));
   }
+
+  /** The nearest place with room for something: on what bore it at first, wherever that is now, or else on the floor, but not under a table, where nobody would find it. */
+  private near(thing: Kept, first: ReadonlyMap<Kept, Place>): Place | undefined {
+    const { at, yaw } = first.get(thing)!;
+    const area = foot(boxesAt(thing, { at, yaw }));
+    const bearer = this.all.find((o) => o.world === thing.world && !this.out.has(o) && boxesAt(o, first.get(o)!).some((b) => under(b, at[1], area)));
+    if (bearer) {
+      const was = first.get(bearer)!;
+      const round = bearer.yaw - was.yaw;
+      const there = add(bearer.at, turn(minus(at, was.at), round));
+      const [x0, z0, x1, z1] = foot(boxesAt(bearer, bearer));
+      for (const by of spread(GRID, 2.5)) {
+        const place = { at: add(there, by), yaw: yaw + round };
+        const [x, , z] = place.at;
+        if (x > x0 && x < x1 && z > z0 && z < z1 && this.fits(thing, place, [])) return place;
+      }
+    }
+    const solids = this.solidsOf(thing.world);
+    const floor: Vec = [at[0], thing.world.doorways[0]!.at[1], at[2]];
+    for (const by of spread(0.1, 6)) {
+      const place = { at: add(floor, by), yaw };
+      const [x0, z0, x1, z1] = foot(boxesAt(thing, place));
+      const hidden = solids.some(({ min, max }) => min[1] > floor[1] && min[1] < floor[1] + BODY.height && min[0] < x1 && max[0] > x0 && min[2] < z1 && max[2] > z0);
+      if (!hidden && this.fits(thing, place, [])) return place;
+    }
+    return undefined;
+  }
+}
+
+/** Ways to go to look for room, over the ground: so many metres apart, up to so many, the nearest first. */
+function spread(every: number, far: number): Vec[] {
+  const many = Math.round(far / every);
+  const steps = Array.from({ length: 2 * many + 1 }, (_, i) => (i - many) * every);
+  return steps.flatMap((x) => steps.map((z): Vec => [x, 0, z])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 }
 
 /** Whether that box bears something whose foot is at that height. */
 const under = ({ min, max }: Box, y: number, [x0, z0, x1, z1]: Area): boolean =>
   Math.abs(max[1] - y) < HAIR && x0 < max[0] - HAIR && x1 > min[0] + HAIR && z0 < max[2] - HAIR && z1 > min[2] + HAIR;
-
-const same = (a: Box, b: Box): boolean => [0, 1, 2].every((i) => a.min[i] === b.min[i] && a.max[i] === b.max[i]);
 
 /** From the eyes to as far as an arm would reach, and the same way over the ground. */
 function lookOf({ body: { at, yaw, pitch } }: { body: Body }): { eye: Vec; end: Vec; way: Vec } {

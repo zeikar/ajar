@@ -1,14 +1,17 @@
 import type { Thing, Vec } from '../sim/world';
 import { shaken } from '../sim/world';
 import type { Part } from './city';
+import { desk } from './desk';
 import type { Bend, Form } from './forms';
-import { blade, chain, circle, CREAM, leaflet, Model, moved, plus, soft, square, turned, unit, X, Y, Z } from './forms';
+import { blade, chain, circle, CREAM, leaflet, Model, MOSS, moved, plus, soft, SOIL, square, turned, unit, X, Y, Z } from './forms';
+import { greenery } from './greenery';
+import { keepsakes } from './keepsakes';
+import { lounge } from './lounge';
 import { between } from './scenery';
 
 const { PI, sin, cos, min, max } = Math;
 
 const LINEN: Vec = [0.66, 0.59, 0.49];
-const MOSS: Vec = [0.115, 0.175, 0.035];
 const OLIVE: Vec = [0.24, 0.29, 0.075];
 const WOOL: Vec = [0.72, 0.58, 0.37];
 /** A cushion that is full: its sides stand out, most in the middle. */
@@ -131,7 +134,6 @@ function stool(): Model {
   return it;
 }
 
-const SOIL: Vec = [0.05, 0.03, 0.018];
 /** Of stone, with soil in it. */
 function pot(it: Model, half: number, foot: number, high: number, wall: number, outline: ReturnType<typeof circle>): void {
   const lip = 0.006;
@@ -268,7 +270,7 @@ function books(): Model {
   return it;
 }
 
-const shapes: Record<string, () => Model> = { sofa, table, shelf, chair, 'chair 2': chair, stool, plant, 'plant 2': fig, fern, bowl, lamp, books };
+const shapes: Record<string, () => Model> = { sofa, table, shelf, chair, 'chair 2': chair, stool, plant, 'plant 2': fig, fern, bowl, lamp, books, ...desk, ...greenery, ...lounge, ...keepsakes };
 
 const made = new Map<string, readonly Part[]>();
 /** What each thing at home looks like, told as its parts are. Made once, for whoever is at home and whoever sees it from outside. */

@@ -11,8 +11,8 @@ export type Look = Stuff | Urban | 'water' | Homely | Worn;
 /** What people consist of. The colours are those of the shape, which says for every corner what it is part of and how much shade there is. */
 type Worn = 'cloth' | 'leather' | 'flesh' | 'sail';
 /** What things at home consist of, with the colour of their shape as well. That of `timber` is the way the grain runs, as long as it is light, and that of `leaf` how light it is and where on the leaf, across and along. */
-type Homely = 'fabric' | 'knit' | 'timber' | 'paper' | 'leaf';
-const homely = (look: Look): look is Homely => ['fabric', 'knit', 'timber', 'paper', 'leaf'].includes(look);
+type Homely = 'fabric' | 'knit' | 'timber' | 'paper' | 'leaf' | 'clay';
+const homely = (look: Look): look is Homely => ['fabric', 'knit', 'timber', 'paper', 'leaf', 'clay'].includes(look);
 const worn = (look: Look): look is Worn => look === 'cloth' || look === 'leather' || look === 'flesh' || look === 'sail';
 
 /** What the shaders of one world share. */
@@ -219,6 +219,10 @@ const skins: Record<Look, string> = {
   s.colour = min(vec3(1.0), 1.0 / vColor.rgb) * (0.96 + 0.08 * noise(p * vec3(90.0, 900.0, 90.0))) * (1.0 - 0.25 * line(p.y, 0.003, 0.0008) * step(abs(n.y), 0.5));
   s.glow = max(vec3(0.0), vColor.rgb - 1.0) * (0.92 + 0.16 * fbm(p * vec3(50.0, 160.0, 50.0)));
   s.rough = 0.9;`,
+  // Pots, painted wood and lacquer.
+  clay: /* glsl */ `
+  s.colour = vec3(0.94 + 0.12 * fbm(p * 7.0)) * (1.0 + 0.06 * (noise(p * 260.0) - 0.5) * smoothstep(0.004, 0.001, length(fwidth(p))));
+  s.rough = 0.55 + 0.15 * noise(p * 21.0);`,
   leaf: /* glsl */ `
   float side = abs(vColor.g * 2.0 - 1.0), pixel = fwidth(side) + 1e-5;
   float rib = clamp((0.07 * (1.0 - 0.7 * vColor.b) - side) / pixel + 0.5, 0.0, 1.0);

@@ -54,9 +54,10 @@ function wrong(sim: Sim): string[] {
 
 it('everything stands on something at first, clear of the rest, and can be picked up', () => {
   expect(wrong(room(58, 42))).toEqual([]);
-  const from: Record<string, readonly [number, number]> = { shelf: [0, 1.2], lamp: [0, 1.2], books: [0, 1.2], plant: [0, -1.2], 'plant 2': [-0.7, 1], sofa: [-1.3, 0], chair: [1.2, 0], 'chair 2': [1.2, 0], stool: [1.2, 0], fern: [0, 1.4], bowl: [0, -1.4], table: [0, 1.4] };
+  const from: Record<string, readonly [number, number]> = { shelf: [0, 1.2], lamp: [0, 1.2], books: [0, 1.2], plant: [0, -1.2], 'plant 2': [-0.7, 1], sofa: [-1.3, 0], chair: [1.2, 0], 'chair 2': [1.2, 0], stool: [1.2, 0], fern: [0, 1.4], bowl: [0, -1.4], tea: [-1.3, 0], table: [0, 1.4], pouf: [0, 1.2], palm: [-0.5, -1.2], monstera: [-1.2, 0],
+    rocks: [0, 1.2], crystal: [0, 1.2], succulent: [0, 1.2], workbench: [0, -1.4], trunk: [0, -1.4], telescope: [0, -1.4], map: [0, -1.4], herbs: [0, -1.4], 'desk lamp': [0, -1.4], 'map basket': [0, -1.4], cabinet: [0, -1.4], globe: [0, -1.4], turntable: [0, -1.4] };
   // What stands on others first.
-  for (const names of [['fern', 'bowl', 'table'], ['books', 'lamp', 'shelf'], ['sofa'], ['chair'], ['chair 2'], ['stool'], ['plant'], ['plant 2']]) {
+  for (const names of [['fern', 'bowl', 'tea', 'table'], ['books', 'lamp', 'rocks', 'crystal', 'succulent', 'shelf'], ['telescope', 'map', 'herbs', 'desk lamp', 'workbench', 'trunk'], ['globe', 'turntable', 'cabinet'], ['map basket'], ['pouf'], ['palm'], ['monstera'], ['sofa'], ['chair'], ['chair 2'], ['stool'], ['plant'], ['plant 2']]) {
     const sim = room(58, 42);
     for (const name of names) {
       before(sim, name, from[name]!);
@@ -85,6 +86,53 @@ it('what makes no sense goes back to where it was at first, and nothing floats a
   // Only the one thing is wrong, and there is room for it.
   sim.things.arrange({ ...first, stool: [52.5, FLOOR, 37.9, 0], sofa: [0, 0, 0, 0] });
   expect(sim.things.arrangement()).toEqual({ ...first, stool: [52.5, FLOOR, 37.9, 0] });
+});
+
+it('what is new since the last visit makes room for what you put somewhere, and not the other way round', () => {
+  const sim = room(58, 42);
+  const { workbench, telescope: _, trunk, ...known } = sim.things.arrangement();
+  // Where the workbench would stand, with the lamp on the seat.
+  const kept = { ...known, sofa: [57.8, FLOOR, 44.8, 2], lamp: [57.8, FLOOR + 0.42, 44.8, 0] };
+  delete (kept as Partial<typeof known>).map;
+  sim.things.arrange(kept);
+  expect(sim.things.arrangement()).toMatchObject({ sofa: kept.sofa, lamp: kept.lamp, books: known.books });
+  expect(wrong(sim)).toEqual([]);
+  // It is as near as it can be.
+  expect(Math.abs(thing(sim, 'workbench').at[2] - workbench![2]!)).toBeLessThan(1.5);
+  expect([thing(sim, 'telescope').at[1], thing(sim, 'trunk').at[1]]).toEqual([FLOOR + 0.86, trunk![1]]);
+});
+
+it('what is new is not put under a table when its place on it is taken', () => {
+  const { tea: _, ...known } = room(58, 42).things.arrangement();
+  for (const moved of [{ fern: [58, FLOOR + 0.36, 38.4, 0] }, { bowl: [58, FLOOR + 0.36, 38.3, 0] }]) {
+    const sim = room(58, 42);
+    sim.things.arrange({ ...known, ...moved });
+    expect(thing(sim, 'tea').at[1]).toBe(FLOOR + 0.36);
+    expect(wrong(sim)).toEqual([]);
+  }
+});
+
+it('what has no room on the shelf any more moves up on it, and goes with it, but never onto something else', () => {
+  const { rocks: _, crystal: __, ...known } = room(58, 42).things.arrangement();
+  // The books in the way of the rocks, on the same board, and then the shelf at the other wall, turned round, with the workbench gone from there.
+  for (const moved of [{ books: [56.8, FLOOR + 0.54, 34.7, 0] }, { workbench: [50.5, FLOOR, 44, 2], trunk: [53, FLOOR, 44, 0], shelf: [57.2, FLOOR, 45.3, 2] }]) {
+    const sim = room(58, 42);
+    sim.things.arrange({ ...known, ...moved });
+    expect(wrong(sim)).toEqual([]);
+    const [x0, z0, x1, z1] = foot(boxesAt(thing(sim, 'shelf'), thing(sim, 'shelf')));
+    for (const [name, y] of [['rocks', 0.54], ['crystal', 0.98]] as const) {
+      const { at } = thing(sim, name);
+      expect(at[1], name).toBeCloseTo(FLOOR + y, 5);
+      expect(at[0] > x0 && at[0] < x1 && at[2] > z0 && at[2] < z1, `${name} ${at}`).toBe(true);
+    }
+  }
+});
+
+it('two things never end up in the same place', () => {
+  const sim = room(58, 42);
+  const first = sim.things.arrangement();
+  sim.things.arrange({ ...first, chair: first['chair 2']!, plant: first['plant 2']! });
+  expect(wrong(sim)).toEqual([]);
 });
 
 it('what rests on two things keeps both of them where they are', () => {
@@ -139,12 +187,12 @@ it('what you pick up goes where you look, and stays where you put it down, also 
   run(sim, 0.5, { ...still, use: true });
   expect(sim.things.held(sim.you)?.name).toBe('fern');
   sim.step(still);
-  face(sim, [56, FLOOR, 41]);
+  face(sim, [56.5, FLOOR, 42]);
   run(sim, 0.1);
   use(sim);
   expect(sim.things.held(sim.you)).toBeNull();
   const { at } = thing(sim, 'fern');
-  expect(Math.hypot(at[0] - 56, at[2] - 41)).toBeLessThan(0.1);
+  expect(Math.hypot(at[0] - 56.5, at[2] - 42)).toBeLessThan(0.1);
   expect(at[1]).toBe(FLOOR);
   // Out and in again, and there it is.
   for (let i = 0; i < 60 / DT && sim.body.world === home; i++) sim.step(walkTo(Math.abs(sim.body.at[2] - 43) < 0.2 ? [64, FLOOR, 43] : [60, FLOOR, 43], sim.body.at, sim.body.yaw));
@@ -209,7 +257,7 @@ it('things stand in the way, but not while they are held', () => {
   const sim = room(55, 38.4, -Math.PI / 2);
   run(sim, 2, ahead);
   expect(sim.body.at[0]).toBeLessThan(57.5);
-  for (const name of ['fern', 'bowl', 'table', 'sofa']) thing(sim, name).by = sim.you;
+  for (const name of ['fern', 'bowl', 'tea', 'table', 'sofa']) thing(sim, name).by = sim.you;
   sim.things.arrange(sim.things.arrangement());
   run(sim, 2, ahead);
   expect(sim.body.at[0]).toBeGreaterThan(61);

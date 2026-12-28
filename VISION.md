@@ -89,7 +89,7 @@ Stylised realism: light, reflections and materials as in life, shapes simpler an
 
 - **The plaza is a bright morning in a city of the future.** Pale stone, gold, water and trees, with houses all round that people live in: balconies with plants and washing, a tram over the bridge, small cars in the air, gardens and water far below. A door stands on it on its own, with no wall to either side, so that what is in the opening can't be behind it.
 - **Every world has a light of its own.** The low world has a blue moon, the neon run a tower of pink light that its road leads to. You know a door by the light that falls out of it, and that light is the real one from the other side.
-- **Your place is warm where the city is grand.** Wood, linen and plants, the sun a long way into the room, and half of it empty, because the rest is up to you.
+- **Your place is warm where the city is grand.** Wood, linen and plants, the sun a long way into the room, and the home of somebody who travels: a chart and a telescope on the workbench, and something brought back from every world. What you put down there stays there.
 - **You have a body.** Steps are heard, landings are felt, and with less weight a walk becomes a lope.
 - **Somebody else is there.** Whoever lives on the plaza wears a long orange coat with a hood, which you can tell from the far end of the terrace, and the face stays in its shade.
 - **You hear a world before you are in it.** On the sill both are as loud as each other.

@@ -34,6 +34,23 @@ const en = {
     bowl: 'bowl',
     lamp: 'lamp',
     books: 'books',
+    workbench: 'workbench',
+    trunk: 'trunk',
+    telescope: 'telescope',
+    map: 'map',
+    herbs: 'herbs',
+    'desk lamp': 'desk lamp',
+    'map basket': 'basket of maps',
+    cabinet: 'cabinet',
+    globe: 'globe',
+    turntable: 'record player',
+    palm: 'palm',
+    monstera: 'monstera',
+    pouf: 'pouf',
+    tea: 'tea tray',
+    rocks: 'island rocks',
+    crystal: 'crystal',
+    succulent: 'succulent',
   } as Record<string, string>,
   noWebgl: "This browser can't draw in 3D (WebGL 2). Try another one, or turn on hardware acceleration.",
 };
@@ -72,10 +89,28 @@ const ko: typeof en = {
     bowl: '그릇',
     lamp: '스탠드',
     books: '책',
+    workbench: '작업대',
+    trunk: '여행 가방',
+    telescope: '망원경',
+    map: '지도',
+    herbs: '허브 화분',
+    'desk lamp': '책상 스탠드',
+    'map basket': '지도 바구니',
+    cabinet: '수납장',
+    globe: '지구본',
+    turntable: '턴테이블',
+    palm: '야자 화분',
+    monstera: '몬스테라 화분',
+    pouf: '둥근 방석',
+    tea: '다기 세트',
+    rocks: '섬에서 가져온 돌',
+    crystal: '수정',
+    succulent: '다육이',
   },
   noWebgl: '이 브라우저에서는 3D(WebGL 2)를 그릴 수 없어요. 다른 브라우저를 쓰거나 하드웨어 가속을 켜 보세요.',
 };
 
 export const language = /^ko\b/.test(navigator.language) ? 'ko' : 'en';
 /** Every word a player reads. */
-export const text = { en, ko }[language];
+export const texts = { en, ko };
+export const text = texts[language];

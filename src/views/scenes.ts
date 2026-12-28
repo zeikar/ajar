@@ -184,10 +184,14 @@ export class WorldScene {
   }
 
   private dress(home: World, to: THREE.Object3D): void {
-    for (const { look, shape } of decor()) this.add(look, shape, to);
+    const add = (look: Look, shape: THREE.BufferGeometry, into: THREE.Object3D): void => {
+      const mesh = this.add(look, shape, into);
+      if (look === 'pane') mesh.castShadow = false;
+    };
+    for (const { look, shape } of decor()) add(look, shape, to);
     for (const thing of home.things!) {
       const group = new THREE.Group();
-      for (const { look, shape } of furniture(thing)) this.add(look, shape, group);
+      for (const { look, shape } of furniture(thing)) add(look, shape, group);
       this.things.set(thing.name, group);
       to.add(group);
     }
