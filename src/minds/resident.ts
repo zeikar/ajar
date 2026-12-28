@@ -1,5 +1,5 @@
 import type { Pose } from '../sim/door';
-import { placedAt, seenFrom } from '../sim/door';
+import { OPENING, placedAt, seenFrom } from '../sim/door';
 import { low, lowDoorway } from '../sim/low';
 import { neon, neonDoorway } from '../sim/neon';
 import { leftDoorway, plaza, rightDoorway } from '../sim/plaza';
@@ -17,6 +17,10 @@ const EFFORT = { stroll: 2.5, run: 7 };
 const NEAR = { seen: 7, close: 2.5, face: 1 };
 /** Seconds after which whoever turns up again gets another wave. */
 const APART = 60;
+/** Seconds for which somebody has to have been gone for it to be worth a word, and under which it was a short visit. */
+const GONE = { least: 3, short: 15 };
+/** Seconds after which it is too late for a word about it. */
+const STALE = 40;
 /** Seconds without getting any nearer after which it tries another way. */
 const PATIENCE = 2.5;
 /** Metres to the side of the middle of the neon road, clear of the plates, which would send it off out of sight. */
@@ -47,22 +51,27 @@ function around(start: Spot): readonly Spot[] {
   return found;
 }
 
+/** `wait` is beside the way out, with an eye on who comes. */
 const doors = [
-  { doorway: leftDoorway, front: before(leftDoorway, 2.6) },
-  { doorway: rightDoorway, front: before(rightDoorway, 2.6) },
+  { to: 'low', doorway: leftDoorway, front: before(leftDoorway, 2.6), wait: spot([-1.5, 0, 2.8], [-3, 1.5, 0]) },
+  { to: 'neon', doorway: rightDoorway, front: before(rightDoorway, 2.6), wait: spot([1.5, 0, 2.8], [3, 1.5, 0]) },
 ] as const;
+type Way = (typeof doors)[number];
+
+/** What it says to somebody who comes back out of a door. */
+export type Lines = Readonly<Record<Way['to'], { soon: string; later: readonly string[] }>>;
 
 function onPlaza(): readonly Spot[] {
   const [middle, path, terrace, behind] = [spot([0, 0, 3.4]), spot([0, 0, 8]), spot([0, 0, 15.5]), spot([0, 0, -4])];
   link(spot([0, 0, 20], [8, -4, 60]), terrace, path, middle, behind, spot([-1, 0, -12], [-8, 3, -60]));
   // The same on both sides.
-  for (const [side, { front }] of [[-1, doors[0]], [1, doors[1]]] as const) {
+  for (const [side, { front, wait }] of [[-1, doors[0]], [1, doors[1]]] as const) {
     const on = (x: number, z: number, sight?: Vec): Spot => spot([side * x, 0, z], sight && [side * sight[0], sight[1], sight[2]]);
     const pool = on(3.9, 7.2, [6.8, -0.3, 8.4]);
     const tree = on(10.2, 2.4, [12.2, 3.6, 1]);
     const bench = on(10.6, 6.6, [9.5, 0.4, 7.8]);
     const [pass, corner, back] = [on(6.6, 1.1), on(10.1, 16.4), on(6.6, -4)];
-    link(middle, front, pass, tree, bench, corner, terrace, pool, front, on(1.5, 2.8, [3, 1.5, 0]), middle);
+    link(middle, front, pass, tree, bench, corner, terrace, pool, front, wait, middle);
     link(path, pool);
     link(tree, on(15, 4.4, [60, -4, 12]));
     link(corner, on(14.7, 19.7, [50, 6, 60]));
@@ -89,8 +98,10 @@ function onIslands(): readonly Spot[] {
 
 export const PLAZA = onPlaza();
 export const LOW = onIslands();
-/** The pool on the left. */
-const FIRST = PLAZA.find(({ at }) => at[0] === -3.9)!;
+/** Between the two doors, to see both. */
+const DOORS: Vec = [0, 1.4, 0];
+/** What there is to look at without losing sight of the doors. */
+const NEARBY = PLAZA.filter(({ at: [x, , z], sight }) => sight && Math.abs(x) < 9 && z > 0 && z < 9);
 
 /** Between the ways to the two doors, with an eye on the left one. */
 export const HOME: Pose = { world: plaza, at: [-0.3, 0, 2.7], yaw: Math.PI / 4, pitch: -0.03 };
@@ -104,8 +115,30 @@ interface Wish {
   stray: number;
   jump?: boolean;
   wave?: boolean;
+  say?: string;
 }
 type Doing = Generator<Wish, void>;
+
+/** What it knows of somebody it has met. */
+interface Known {
+  /** When and where it last saw them, whether that was on the plaza, and whether it sees them now. */
+  last: number;
+  at: Vec;
+  home: boolean;
+  here: boolean;
+  /** The door they were about to be through when it last saw them. */
+  into: Way | null;
+  /** Since when they are near, and for how long already close. */
+  since: number;
+  close: number;
+  /** Whether a wave is due. */
+  greet: boolean;
+  /** The doors it saw them go in at and come back from, and the one they are behind now. */
+  tried: Set<Way>;
+  went: { way: Way; when: number; first: boolean } | null;
+  /** What it has to say to them, and until when that makes sense. */
+  word: { say: string; until: number } | null;
+}
 
 const NOWHERE: Vec = [0, 0, 0];
 const clamp = (x: number, most: number): number => Math.min(most, Math.max(-most, x));
@@ -134,7 +167,8 @@ function route(from: Spot, to: Spot): Spot[] {
 
 /**
  * Somebody who lives on the plaza. It goes from one thing to look at to the next, now and then through a door and back,
- * and has an eye for whoever is around. What it does is written as one thing after another (`Doing`). It starts anew in
+ * and has an eye for whoever is around: until they have been through each door once it stays about, sees where they go,
+ * and has a word for them when they are back. What it does is written as one thing after another (`Doing`). It starts anew in
  * every world, and wherever it got stuck or was pushed to.
  */
 export class Resident implements Mind {
@@ -145,10 +179,11 @@ export class Resident implements Mind {
   /** What it does about somebody near. The rest waits meanwhile. */
   private company: Doing | null = null;
   private glance: { who: Readonly<Body>; until: number } | null = null;
-  /** For everybody it has met: when it last saw them, since when they are near and for how long already close, and whether a wave is due. */
-  private readonly known = new Map<Readonly<Body>, { last: number; since: number; close: number; greet: boolean }>();
-  /** When it looks at somebody again in passing, and when it has time for them again. */
-  private again = { glance: 0, company: 0 };
+  private readonly known = new Map<Readonly<Body>, Known>();
+  /** What it has said already. It never says anything twice. */
+  private readonly said = new Set<string>();
+  /** When it looks at somebody again in passing, looks round for them, sees them to a door, and has time for them. */
+  private again = { glance: 0, round: 0, seeOff: 0, company: 0 };
   /** When it is time for a door again, and for which. */
   private due: number;
   private next = 0;
@@ -171,7 +206,10 @@ export class Resident implements Mind {
   private turning = { left: 0, up: 0 };
   private stray = { left: 0, up: 0, until: 0 };
 
-  constructor(private readonly random: () => number = Math.random) {
+  constructor(
+    private readonly lines: Lines,
+    private readonly random: () => number = Math.random,
+  ) {
     this.due = this.some(15, 22);
   }
 
@@ -185,6 +223,7 @@ export class Resident implements Mind {
     this.now = senses;
     this.time += DT;
     if (crossed) this.arrive();
+    this.watch(crossed);
     this.company ??= this.notice();
     let then = this.company?.next();
     if (!then || then.done) {
@@ -205,7 +244,7 @@ export class Resident implements Mind {
     const run = doorways === neon.doorways ? neon.run : undefined;
     const full = run ? Math.min(run.top, Math.max(run.from, this.speed + run.gain * DT)) : WALK;
     const [right, , back] = times(turn(this.going, -this.yaw), 1 / full);
-    return { walk: { right, ahead: -back }, look, jump: wish.jump ?? false, wave: wish.wave ?? false };
+    return { walk: { right, ahead: -back }, look, jump: wish.jump ?? false, wave: wish.wave ?? false, ...(wish.say && { say: wish.say }) };
   }
 
   private some(from: number, to: number): number {
@@ -228,6 +267,8 @@ export class Resident implements Mind {
     if (this.pushedOut) this.going = NOWHERE;
     else if (this.now.doorways === plaza.doorways) this.due = this.time + this.some(50, 110);
     else this.next = this.now.doorways === low.doorways ? 1 : 0;
+    // From behind a door it can't see who comes back meanwhile, and a word about it would be out of place there.
+    if (this.now.doorways !== plaza.doorways) for (const known of this.known.values()) known.went = known.word = null;
     this.doing = this.live();
   }
 
@@ -240,25 +281,38 @@ export class Resident implements Mind {
 
   private *stroll(): Doing {
     if (this.time < 1) {
-      yield* this.stand([-3, 1.4, 0], this.some(3, 5));
-      // The first way leads it round towards whoever has just come.
-      yield* this.visit(FIRST);
+      yield* this.stand([-3, 1.4, 0], this.some(1, 2));
+      // Then it turns round to whoever has just come.
+      yield* this.stand([0.5, 1.4, 8], this.some(1.5, 2.5));
     }
-    while (this.time < this.due) {
-      const worth = PLAZA.filter((s) => s.sight && !this.seen.includes(s));
-      // The nearer of two, so that it crosses the whole plaza only now and then.
-      const [a, b] = [this.oneOf(worth), this.oneOf(worth)];
-      yield* this.visit(away(a.at, this.now.at) < away(b.at, this.now.at) ? a : b);
-    }
+    while (this.time < this.due) yield* this.visit(this.choose());
     const { doorway, front } = doors[this.next]!;
     yield* this.goTo(PLAZA, front);
     yield* this.goThrough(doorway);
   }
 
+  /** What to go and look at next. */
+  private choose(): Spot {
+    const met = [...this.known.values()];
+    const nearest = (spots: readonly Spot[], to: Vec): Spot => spots.reduce((a, b) => (away(b.at, to) < away(a.at, to) ? b : a));
+    const back = met.find((k) => k.word);
+    // Over to whoever it has something to say to.
+    if (back) return nearest(NEARBY, back.at);
+    const gone = met.find((k) => k.went?.first)?.went;
+    if (gone && this.seen[0] !== gone.way.wait) return gone.way.wait;
+    const [spots, last] = met.some((k) => this.minds(k)) ? [NEARBY, 1] : [PLAZA.filter((s) => s.sight), 5];
+    const worth = spots.filter((s) => !this.seen.slice(0, last).includes(s));
+    // The nearer of two, so that it crosses the whole plaza only now and then.
+    return nearest([this.oneOf(worth), this.oneOf(worth)], this.now.at);
+  }
+
   private *visit(to: Spot): Doing {
     this.seen = [to, ...this.seen].slice(0, 5);
     yield* this.goTo(PLAZA, to);
-    yield* this.stand(to.sight!, this.some(5, 12));
+    if (![...this.known.values()].some((k) => this.minds(k))) return yield* this.stand(to.sight!, this.some(5, 12));
+    // Then it has an eye on the doors as well.
+    yield* this.stand(to.sight!, this.some(0.8, 1.6));
+    yield* this.stand(DOORS, this.some(5, 10));
   }
 
   private *leapAbout(): Doing {
@@ -361,38 +415,162 @@ export class Resident implements Mind {
 
   // What it does about others.
 
-  /** Whether somebody near is reason enough to stop. */
-  private notice(): Doing | null {
-    const { at, others, stands } = this.now;
-    const free = stands && !this.busy && this.speed < 2;
+  /** Whether that is somebody on the plaza who hasn't been through both doors yet. */
+  private hosts({ went, tried, last, home }: Known): boolean {
+    return home && !went && tried.size < doors.length && this.time - last < APART;
+  }
+
+  /** Whether it has an eye on where somebody is, or on whether they are coming back. */
+  private minds(known: Known): boolean {
+    return this.hosts(known) || !!known.went?.first;
+  }
+
+  /** Keeps up what it knows of others, whatever it is doing. It goes only by what it sees. */
+  private watch(crossed: boolean): void {
+    const { at, others, doorways } = this.now;
+    const home = doorways === plaza.doorways;
+    for (const [who, known] of this.known) {
+      if (others.includes(who)) continue;
+      const way = known.here && home && !crossed && known.into;
+      known.here = false;
+      if (!way) continue;
+      known.went = { way, when: this.time, first: !known.tried.has(way) };
+      known.word = null;
+      if (known.went.first) this.stay(this.some(140, 170));
+    }
     for (const who of others) {
       const far = away(who.at, at);
-      const known = this.known.get(who) ?? { last: -Infinity, since: 0, close: 0, greet: false };
-      this.known.set(who, known);
+      let known = this.known.get(who);
+      if (!known) {
+        known = { last: -Infinity, at: who.at, home, here: true, into: null, since: 0, close: 0, greet: true, tried: new Set(), went: null, word: null };
+        this.known.set(who, known);
+        if (home) this.due = Math.max(this.due, this.time + this.some(70, 95));
+      }
       if (this.time - known.last > APART) known.greet = true;
       if (this.time - known.last > 0.5 || far > NEAR.seen) known.since = this.time;
-      known.last = this.time;
-      known.close = far < NEAR.close ? known.close + DT : 0;
-      // Nobody takes somebody in at once.
-      if (this.time - known.since < 0.4) continue;
-      if (known.greet && free) {
-        known.greet = false;
-        return this.greet(who);
+      const into = (home && doors.find((d) => this.isGoingIn(who, d))) || null;
+      Object.assign(known, { last: this.time, at: who.at, home, here: true, into, close: far < NEAR.close ? known.close + DT : 0 });
+      if (known.word && this.time > known.word.until) known.word = null;
+      if (known.went) this.welcome(known, known.went);
+    }
+  }
+
+  /** Somebody it saw go in at a door is there again. */
+  private welcome(known: Known, { way, when }: NonNullable<Known['went']>): void {
+    known.went = null;
+    const gone = this.time - when;
+    // Only a foot over the sill.
+    if (gone < GONE.least) return;
+    known.tried.add(way);
+    const { soon, later } = this.lines[way.to];
+    const say = (gone < GONE.short ? [soon] : later).find((line) => !this.said.has(line));
+    if (say) known.word = { say, until: this.time + STALE };
+    this.stay(this.hosts(known) ? this.some(60, 90) : this.some(15, 35));
+  }
+
+  /** Puts its own way through a door off, and thinks again about where to go now. */
+  private stay(seconds: number): void {
+    this.due = this.time + seconds;
+    if (!this.busy) this.doing = this.live();
+  }
+
+  /** Whether somebody is reason enough to stop. */
+  private notice(): Doing | null {
+    const { at, stands, doorways } = this.now;
+    const free = stands && !this.busy && this.speed < 2;
+    const home = doorways === plaza.doorways;
+    for (const [who, known] of this.known) {
+      const keen = home && this.minds(known);
+      // Whoever it has lost sight of it soon looks round for.
+      if (!known.here && keen && free && this.time - known.last > 1.2 && this.time > this.again.round) return this.lookRound(who);
+      const look = known.here && this.time - known.since > 0.4;
+      if (known.here && free) {
+        const far = away(who.at, at);
+        const { word } = known;
+        if (word && far < NEAR.seen && (far < NEAR.close || this.isSeenBy(who))) {
+          known.word = null;
+          known.greet = false;
+          return this.tell(who, word.say);
+        }
+        if (home && this.time > this.again.seeOff && doors.some((d) => this.headsFor(who, d))) return this.seeOff(who);
+        // Nobody takes somebody in at once.
+        if (look && known.greet) {
+          known.greet = false;
+          return this.greet(who);
+        }
+        if (look && known.close > 1.2 && this.time > this.again.company) return this.keepCompany(who);
       }
-      if (known.close > 1.2 && free && this.time > this.again.company) return this.keepCompany(who);
-      if (this.time > this.again.glance) {
+      if (look && this.time > this.again.glance) {
         this.glance = { who, until: this.time + this.some(0.9, 1.8) };
-        this.again.glance = this.time + this.some(9, 20);
+        this.again.glance = this.time + (keen ? this.some(2.5, 5) : this.some(9, 20));
       }
     }
     return null;
   }
 
+  /** Whether somebody has it before their eyes, so that they know who is talking. */
+  private isSeenBy({ at, yaw }: Readonly<Body>): boolean {
+    return Math.abs(between(yaw, yawTo(minus(this.now.at, at)))) < 0.6;
+  }
+
+  /** Whether somebody is as good as through that door, so that it may look away. Whoever only stands there and looks in is not. */
+  private isGoingIn({ at, velocity }: Readonly<Body>, { doorway }: Way): boolean {
+    const [x, , z] = seenFrom(doorway, at);
+    return Math.abs(x) < OPENING.width / 2 && z >= 0 && z < 0.8 && turn(velocity, -doorway.yaw)[2] < -1;
+  }
+
+  /** Whether somebody's way leads to that door, if they go on like that. From further off it is harder to tell. */
+  private headsFor({ at, velocity }: Readonly<Body>, { doorway }: Way): boolean {
+    const [x, , z] = seenFrom(doorway, at);
+    const [vx, , vz] = turn(velocity, -doorway.yaw);
+    return z > 0 && z < 10 && vz < -1 && Math.abs(x - (vx / vz) * z) < 1.3 + 0.25 * z;
+  }
+
+  /** Looks where it last saw somebody, and then where most would have gone. */
+  private *lookRound(who: Readonly<Body>): Doing {
+    for (const [gaze, seconds] of [[this.whereabouts(who), 1], [DOORS, 1.5]] as const) {
+      for (let i = 0; i < seconds / DT && !this.now.others.includes(who); i++) yield { way: NOWHERE, gaze, stray: 0.1 };
+    }
+    yield* this.seeOff(who);
+    this.again.round = this.time + this.some(9, 15);
+  }
+
+  /** Looks after somebody while they are on their way, and if that was through a door, a little longer at where they went. */
+  private *seeOff(who: Readonly<Body>): Doing {
+    const from = this.time;
+    // Few go straight there, and some stop for a moment.
+    for (let still = 0; still < 0.8 && this.time - from < 6 && this.now.others.includes(who); still = across(who.velocity) > 1 ? 0 : still + DT) {
+      yield { way: NOWHERE, gaze: eyes(who), stray: 0.05 };
+    }
+    const { here, went } = this.known.get(who)!;
+    // Whoever only runs about is not worth all its time.
+    if (here) this.again.seeOff = this.time + this.some(5, 9);
+    if (!here && went) yield* this.stand(add(went.way.doorway.at, [0, 1.5, 0]), this.some(0.8, 1.6));
+  }
+
+  private *tell(who: Readonly<Body>, say: string): Doing {
+    // It turns to them first, and has said nothing if they are gone by then.
+    const turned = (): boolean => Math.abs(between(this.yaw, yawTo(minus(who.at, this.now.at)))) < 0.3;
+    for (let i = 0; i < 2 / DT && (i < 0.4 / DT || !turned()); i++) {
+      if (!this.now.others.includes(who)) return;
+      yield { way: NOWHERE, gaze: eyes(who), stray: 0.05 };
+    }
+    this.said.add(say);
+    // Somebody further off gets a wave with it, to know where it comes from.
+    const wave = away(who.at, this.now.at) > 3.5 ? 1.6 : 0;
+    // As long as it takes to read.
+    const long = 1.8 + say.length / 13;
+    yield* this.face(who, wave, { wave: true, say });
+    yield* this.face(who, long - wave, { say });
+    yield* this.face(who, this.some(1.5, 2.5));
+    Object.assign(this.again, { company: this.time + this.some(6, 10), glance: this.time + this.some(3, 6) });
+  }
+
   private *greet(who: Readonly<Body>): Doing {
     yield* this.face(who, 0.7);
-    yield* this.face(who, this.some(1.5, 2), true);
+    yield* this.face(who, this.some(1.5, 2), { wave: true });
     yield* this.face(who, this.some(1.2, 2.5));
-    this.again = { company: this.time + this.some(6, 10), glance: this.time + this.some(6, 12) };
+    Object.assign(this.again, { company: this.time + this.some(6, 10), glance: this.time + this.some(6, 12) });
   }
 
   private *keepCompany(who: Readonly<Body>): Doing {
@@ -402,11 +580,11 @@ export class Resident implements Mind {
       const aside = turn(minus(who.at, this.now.at), this.oneOf([-1, 1]) * this.some(0.5, 0.9));
       if (n > 1) yield* this.stand(add(this.now.at, add(aside, [0, this.some(0.6, 1.8), 0])), this.some(0.7, 1.4));
     }
-    this.again = { company: this.time + this.some(25, 45), glance: this.time + this.some(5, 12) };
+    Object.assign(this.again, { company: this.time + this.some(25, 45), glance: this.time + this.some(5, 12) });
   }
 
-  private *face(who: Readonly<Body>, seconds: number, wave = false): Doing {
-    for (let i = 0; i < seconds / DT && this.now.others.includes(who); i++) yield { way: NOWHERE, gaze: eyes(who), stray: 0.05, wave };
+  private *face(who: Readonly<Body>, seconds: number, also: Pick<Wish, 'wave' | 'say'> = {}): Doing {
+    for (let i = 0; i < seconds / DT && this.now.others.includes(who); i++) yield { way: NOWHERE, gaze: eyes(who), stray: 0.05, ...also };
   }
 
   /** A glance goes on while it lasts, and on foot only as far round as a neck goes. */
@@ -414,6 +592,11 @@ export class Resident implements Mind {
     const { who, until } = this.glance!;
     const { at, others } = this.now;
     return this.time < until && others.includes(who) && (across(way) < 0.1 || Math.abs(between(yawTo(way), yawTo(minus(who.at, at)))) < 1.2);
+  }
+
+  /** Where somebody's eyes are, or were when it last saw them. */
+  private whereabouts(who: Readonly<Body>): Vec {
+    return add(this.known.get(who)!.at, [0, BODY.eye, 0]);
   }
 
   /** Round whoever is in the way, and a step back from whoever is in its face. */

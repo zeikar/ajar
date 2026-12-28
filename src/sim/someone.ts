@@ -42,6 +42,8 @@ export interface Intent {
   jump: boolean;
   /** For as long as it goes on. */
   wave: boolean;
+  /** The words, for as long as it takes to say them. */
+  say?: string;
 }
 
 /** What a mind gets back. */
@@ -63,6 +65,7 @@ export interface Body extends Pose {
   /** What it stands on, or null in the air. */
   on: Stuff | null;
   waving: boolean;
+  saying: string | null;
 }
 
 const clamp = (x: number, low: number, high: number): number => Math.min(high, Math.max(low, x));
@@ -112,7 +115,7 @@ export class Someone {
     private readonly round: Surroundings,
     start: Pose,
   ) {
-    this.body = { ...start, velocity: [0, 0, 0], on: null, waving: false };
+    this.body = { ...start, velocity: [0, 0, 0], on: null, waving: false, saying: null };
     this.was = start;
   }
 
@@ -126,13 +129,14 @@ export class Someone {
   }
 
   /** `shove` is how others push it aside, in metres per second. */
-  step({ walk, look, jump, wave }: Intent, shove: Vec): void {
+  step({ walk, look, jump, wave, say }: Intent, shove: Vec): void {
     const body = this.body;
     const was = { world: body.world, at: body.at, yaw: body.yaw, pitch: body.pitch };
     this.back = null;
     this.turn(look);
     this.was = was;
     this.thrown = false;
+    body.saying = say ?? null;
     if (this.rewinding) return this.goBack();
     this.push(walk);
     if (jump && body.on) body.velocity = [body.velocity[0], body.world.jump ?? JUMP, body.velocity[2]];

@@ -4,7 +4,7 @@
 
 ## Where it stands
 
-The first version is built: **the plaza, two doors, the low-gravity world, and the neon run**, and since then **somebody who lives on the plaza**, with a body and a scripted mind. What has to be right is the door:
+The first version is built: **the plaza, two doors, the low-gravity world, and the neon run**, and since then **somebody who lives on the plaza**, with a body and a scripted mind, who notices you: it sees where you go, waits a while, and has a written line for you when you are back. What has to be right is the door:
 
 - The other world is visible through the gap, drawn live, and shifts correctly as you move.
 - You walk through with no cut, no fade and no loading, and the rules change as you cross.
@@ -12,7 +12,7 @@ The first version is built: **the plaza, two doors, the low-gravity world, and t
 
 The user has walked through the first door twice and found it right. The neon run is the second world they picked: Bay One's workbench was to come here first, and they wanted something more thrilling. They played it when it was a lap with corners, and asked for much higher jumps and for a road straight ahead, since having to turn all the time spoils the running. It has both now. They haven't said what they think of the straight road yet.
 
-The user put the resident before Bay One's machines. They haven't met it yet, so their reaction decides what comes next. An AI model that thinks and talks for it needs a server, a key and money each month: ask before building any of that.
+The user has agreed to the order in "How it grows" in `VISION.md`: a friend before Bay One's machines, and at most 20 dollars a month until friends come. We are in its second step. They haven't said yet what they think of the resident, or of being noticed. Next would be typing something to it and getting written answers. An AI model that thinks and talks for it needs a server, a key and money each month: ask before building any of that.
 
 ## Commands
 
@@ -55,10 +55,10 @@ How the door works:
 - In the neon world only what is lit holds you. Whoever lands on a `tower` is taken back at once, so towers near the road can be any height.
 - The neon road never ends, because it goes round: at the end of `forever` the body is put back by its length, and with it all that is known of where it was. So everything within `SIGHT` of the two places has to be the same, and the haze takes what is further off (`gone` in `src/views/air.ts`). Nothing in that world may go by its x alone: towers go by their lot (`lots`), and patterns by the place in the round (`again` in `src/views/surfaces.ts`). The stretch with the door comes before the round, so the way home is back along the road, two kilometres at most. Tests check the round and run it both ways.
 - Pads throw people up to 140 m, and arches stand clear of where they fly. A test checks that too.
-- Everybody is a `Someone` and goes by the same rules, whoever moves them. What `Sim` is asked itself (`body`, `eye`, `turn`) is about you. Nobody is solid to anybody else, or somebody in a doorway would shut you out: they push each other aside (`shove`). A mind knows no more than `Sim.senses` tells it, which is what is before its eyes or close by.
+- Everybody is a `Someone` and goes by the same rules, whoever moves them. What `Sim` is asked itself (`body`, `eye`, `turn`) is about you. Nobody is solid to anybody else, or somebody in a doorway would shut you out: they push each other aside (`shove`). A mind knows no more than `Sim.senses` tells it, which is what is before its eyes or close by. Saying something is an intent like waving (`say`), for as long as it takes, and `Sim.heard` is what reaches you.
 - Whoever is in a doorway is drawn in both worlds, and cut at the sill in each (`WorldScene.place`). A leaf is open for whoever is nearest to it (`Sim.leafOf`).
 - How the others look is made in code. `Bearing` (`src/views/posture.ts`, `cloth.ts`) works out how somebody holds themselves, `Posture` (`src/views/figure.ts`) adds the shape of their body, both once for every picture, and a `Figure` for each world shows it. Everything in it is told as their look would tell it, so a door, which turns the whole world, changes nothing. Feet stay where they are put down, and are heard then.
-- The resident (`src/minds/resident.ts`) goes from spot to spot over links laid by hand, and its life is written as generators, one thing after another. It begins anew in every world and wherever it is stuck. A test walks every link, so a change to the plaza may need other spots.
+- The resident (`src/minds/resident.ts`) goes from spot to spot over links laid by hand, and its life is written as generators, one thing after another. It begins anew in every world and wherever it is stuck. A test walks every link, so a change to the plaza may need other spots. Until somebody has been through both doors it stays near them (`NEARBY`), and `watch` works out where they went only from where it last saw them, so it can miss you, and then says nothing about it. A line may claim only what it has seen. The lines come from `src/text.ts` through `main.ts`, since minds know nothing of the page.
 - `Gait` works out footfalls, the swing of the head, the give of the knees and the rush of speed (a wider view, wind) from what the sim says. The eye of the sim itself stays level.
 
 The sounds in `src/views/sounds/` were made with Codex's Sound plugin. The loops last whole seconds and then go on for half a second with their own beginning, and `ROUND` in `src/views/sound.ts` counts on it. The footsteps are several in one file, evenly spaced (`SPLIT`).

@@ -66,6 +66,21 @@ it('somebody is seen in front of the eyes with nothing between, and heard close 
   expect(seen(pose([-10.6, 0, 4.2], 0, low), pose([-10.6, -9, 5.4], 0, low))).toBe(false);
 });
 
+it('you hear what somebody says near you, and only in the same world', () => {
+  const hears = (you: Pose, other: Pose): string | null => {
+    const both = sim(you, other);
+    both.step(still, { ...still, say: 'hello' });
+    const { heard } = both;
+    both.step(still, still);
+    expect(both.heard).toBe(null);
+    return heard;
+  };
+  expect(hears(pose([0, 0, 9]), pose([0, 0, 3]))).toBe('hello');
+  expect(hears(pose([0, 0, 15]), pose([0, 0, 3]))).toBe(null);
+  // One on either side of the sill.
+  expect(hears(pose(placedAt(leftDoorway, [0, 0, 0.5])), pose(placedAt(lowDoorway, [0, 0, 0.5]), 0, low))).toBe(null);
+});
+
 it('a door opens for whoever is near it, on either side', () => {
   const [door] = doors;
   const far = pose([0, 0, 18]);

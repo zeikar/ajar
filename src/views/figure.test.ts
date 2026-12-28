@@ -146,7 +146,7 @@ it('the end of the scarf never cracks like a whip', () => {
   const sim = ajar(HOME);
   const posture = new Posture();
   let [seed, before] = [12345, new Float32Array()];
-  const mind = new Resident(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  const mind = new Resident({ low: { soon: '', later: [] }, neon: { soon: '', later: [] } }, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   // Long enough for the low world, where it floats up to the head.
   for (let i = 0; i < 70 * 60; i++) {
     for (let k = 0; k < 2; k++) sim.step(still, mind.think(sim.senses(sim.others[0]!)));

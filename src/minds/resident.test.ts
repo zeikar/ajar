@@ -4,15 +4,18 @@ import type { Pose } from '../sim/door';
 import { placedAt } from '../sim/door';
 import { low } from '../sim/low';
 import { neon } from '../sim/neon';
-import { plaza } from '../sim/plaza';
+import { leftDoorway, plaza, rightDoorway } from '../sim/plaza';
 import { Sim } from '../sim/sim';
 import type { Body, Intent } from '../sim/someone';
 import { DT } from '../sim/someone';
-import type { Vec, World } from '../sim/world';
+import type { Doorway, Vec, World } from '../sim/world';
+import type { Lines } from './resident';
 import { HOME, LOW, PLAZA, Resident } from './resident';
 import { walkTo } from './walker';
 
 const still: Intent = { walk: { right: 0, ahead: 0 }, look: { left: 0, up: 0 }, jump: false, wave: false };
+/** Every line another, to know which it was. */
+const LINES: Lines = { low: { soon: 'low, soon', later: ['low 1', 'low 2'] }, neon: { soon: 'neon, soon', later: ['neon 1', 'neon 2'] } };
 const flat = (a: Vec, b: Vec): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const pose = (world: World, at: Vec, yaw = 0): Pose => ({ world, at, yaw, pitch: 0 });
 /** Out of everybody's way. */
@@ -27,7 +30,7 @@ function seeded(seed: number): () => number {
 
 /** The resident and you, for so many seconds. `seen` is asked after every step, and may end it by saying true. */
 function live(sim: Sim, seed: number, seconds: number, seen: (one: Body, intent: Intent, time: number) => boolean | void, you: (one: Body) => Intent = () => still): boolean {
-  const resident = new Resident(seeded(seed));
+  const resident = new Resident(LINES, seeded(seed));
   const one = sim.others[0]!;
   for (let i = 0; i < seconds / DT; i++) {
     const intent = resident.think(sim.senses(one));
@@ -61,7 +64,7 @@ it('lives on the plaza, visits both worlds, and never gets stuck or falls', () =
   for (const seed of [1, 2, 3, 4]) {
     const sim = ajar(HOME);
     // Half of them have the plaza for themselves.
-    if (seed % 2) Object.assign(sim.body, corner);
+    if (seed % 2) Object.assign(sim.body, pose(low, [-21, -9, -14]));
     const been: string[] = ['plaza'];
     let [first, stands, pushes, before, at] = [0, 0, 0, still.look, HOME.at];
     live(sim, seed, 300, (one, { walk, look }, time) => {
@@ -88,8 +91,9 @@ it('lives on the plaza, visits both worlds, and never gets stuck or falls', () =
       }
       before = look;
     });
-    expect(first, `${seed}`).toBeGreaterThan(20);
-    expect(first, `${seed}`).toBeLessThan(50);
+    // With somebody there who hasn't been anywhere yet, it stays about for longer.
+    expect(first, `${seed}`).toBeGreaterThan(seed % 2 ? 20 : 70);
+    expect(first, `${seed}`).toBeLessThan(seed % 2 ? 50 : 160);
     expect(been.length, `${seed}`).toBeGreaterThan(3);
     been.forEach((name, i) => expect(name).toBe(i % 2 ? (i % 4 === 1 ? 'low' : 'neon') : 'plaza'));
   }
@@ -113,6 +117,158 @@ it('waves to you when it first sees you, and then not all the time', () => {
     expect(waves.length, `${seed}`).toBeLessThan(5);
     for (const { long } of waves) expect(long).toBeGreaterThan(1.4);
     for (const { long } of waves) expect(long).toBeLessThan(2.1);
+  }
+});
+
+it('does not say hello again to somebody who has been with it all along', () => {
+  const sim = ajar(HOME);
+  live(sim, 1, 110, (_, { wave }, time) => {
+    if (time > 40) expect(wave).toBe(false);
+  }, after(sim, 1.6));
+});
+
+/** You go in at a door, stay for as long as `away` says, come out a few steps and stand there. */
+function visit(sim: Sim, outer: Doorway, away: (gone: number) => boolean): { you: (time: number) => Intent; back: () => number } {
+  let [went, back] = [0, 0];
+  const you = (time: number): Intent => {
+    const { world, at, yaw } = sim.body;
+    const through = (doorway: Doorway): Intent => walkTo(placedAt(doorway, [0, 0, Math.abs(at[0] - doorway.at[0]) < 0.4 || world !== plaza ? -1 : 3]), at, yaw);
+    if (world !== plaza) return away(time - (went ||= time)) ? still : through(world.doorways[0]!);
+    if (!went) return through(outer);
+    return time - (back ||= time) < 1 ? walkTo(placedAt(outer, [0, 0, 6]), at, yaw) : still;
+  };
+  return { you, back: () => back };
+}
+
+/** You stand and look there. */
+const look = ({ body }: Sim, to: Vec): Intent => ({ ...walkTo(to, body.at, body.yaw), walk: still.walk });
+
+/** Everything you hear, each once and in turn, and what `check` makes of the moment it begins. */
+function hears(sim: Sim, seed: number, seconds: number, you: (time: number, one: Body) => Intent, check: (one: Body, time: number) => void = () => {}): string[] {
+  const heard: string[] = [];
+  let [now, before] = [0, null as string | null];
+  live(sim, seed, seconds, (one, _, time) => {
+    now = time;
+    if (sim.heard && sim.heard !== before) {
+      heard.push(sim.heard);
+      check(one, time);
+    }
+    before = sim.heard;
+  }, (one) => you(now, one));
+  return heard;
+}
+
+it('has a word for you when you come back, about where it saw you go', () => {
+  let missed = 0;
+  for (const [outer, to] of [[leftDoorway, 'low'], [rightDoorway, 'neon']] as const) {
+    for (const [seconds, line] of [[6, LINES[to].soon], [25, LINES[to].later[0]]] as const) {
+      for (let seed = 1; seed < 7; seed++) {
+        const sim = ajar(HOME);
+        const { you, back } = visit(sim, outer, (gone) => gone < seconds);
+        const heard = hears(sim, seed, 90 + seconds, (time) => (time < 3 * seed ? still : you(time)), (one, time) => {
+          // Not long after, and only to your face or right beside you. It has turned to you by then.
+          expect(time - back()).toBeLessThan(43);
+          const facing = (from: Body, to: Body): number => {
+            const [x, z] = [to.at[0] - from.at[0], to.at[2] - from.at[2]];
+            return -(Math.sin(from.yaw) * x + Math.cos(from.yaw) * z) / Math.hypot(x, z);
+          };
+          expect(flat(one.at, sim.body.at)).toBeLessThan(7);
+          if (flat(one.at, sim.body.at) > 2.6) expect(facing(sim.body, one)).toBeGreaterThan(0.8);
+          expect(facing(one, sim.body)).toBeGreaterThan(0.9);
+        });
+        if (heard.length) expect(heard, `${to}, ${seed}`).toEqual([line]);
+        else missed++;
+      }
+    }
+  }
+  // It may look elsewhere just then, like anybody.
+  expect(missed).toBeLessThan(5);
+});
+
+it('never says the same thing twice', () => {
+  const sim = ajar(HOME);
+  let [trip, from, trips] = [visit(sim, leftDoorway, (gone) => gone < 20), 0, 1];
+  const heard = hears(sim, 3, 400, (time, one) => {
+    if (trip.back() && time - trip.back() > 25) [trip, from, trips] = [visit(sim, leftDoorway, (gone) => gone < 20), time, trips + 1];
+    // Goes to where it is in between, so that it sees most of them.
+    if (trip.back() && time - trip.back() > 2) return after(sim, 3)(one);
+    return time - from < 1 ? still : trip.you(time);
+  });
+  expect(trips).toBeGreaterThan(3);
+  expect(heard).toEqual(LINES.low.later);
+});
+
+it('stays about for a while when you go in at a door', () => {
+  for (const [seed, outer] of [[1, leftDoorway], [2, rightDoorway]] as const) {
+    const sim = ajar(HOME);
+    const { you } = visit(sim, outer, () => true);
+    let [went, left, now] = [0, 0, 0];
+    live(sim, seed, 200, (one, _, time) => {
+      now = time;
+      if (sim.body.world !== plaza) went ||= time;
+      if (one.world !== plaza) left ||= time;
+    }, () => (now < 5 ? still : you(now)));
+    expect(left - went, `${seed}`).toBeGreaterThan(120);
+    expect(left - went, `${seed}`).toBeLessThan(190);
+  }
+});
+
+it('says nothing about what it has not seen, or saw too long ago', () => {
+  const quiet = (seed: number, seconds: number, what: string, you: (sim: Sim) => (time: number) => Intent): void => {
+    const sim = ajar(HOME);
+    expect(hears(sim, seed, seconds, you(sim)), `${what}, ${seed}`).toEqual([]);
+  };
+  for (const seed of [1, 2, 3]) {
+    quiet(seed, 60, 'gone and back, but by no door', (sim) => (time) => {
+      if (Math.abs(time - 12) < DT / 2) Object.assign(sim.body, pose(low, [0, 0, 0]));
+      if (Math.abs(time - 30) < DT / 2) Object.assign(sim.body, pose(plaza, [-3, 0, 3], Math.PI));
+      return still;
+    });
+    quiet(seed, 200, 'only looks in', (sim) => (time) => {
+      const { at, yaw } = sim.body;
+      const z = time % 20 < 14 ? 0.05 : 3;
+      return Math.hypot(at[0] + 3, at[2] - z) < 0.04 ? still : walkTo(placedAt(leftDoorway, [0, 0, Math.abs(at[0] + 3) < 0.4 ? z : 3]), at, yaw);
+    });
+    quiet(seed, 60, 'only a foot over the sill', (sim) => visit(sim, leftDoorway, (gone) => gone < 0.5).you);
+    // And looks round then, to see it come home.
+    quiet(seed, 330, 'back while it was away itself', (sim) => {
+      const { you, back } = visit(sim, rightDoorway, () => sim.others[0]!.body.world === plaza);
+      return (time) => (time < 5 ? still : back() && time - back() > 1 ? look(sim, HOME.at) : you(time));
+    });
+  }
+});
+
+it('tells going in from looking in, and lets a word go that it had no chance to say', () => {
+  /** What it says when it sees you on the sill of the left door, then nothing of you, and then you near it again. */
+  const says = (speed: number, turnsAfter: number, again = false): (string | undefined)[] => {
+    const resident = new Resident(LINES, seeded(1));
+    const you = { ...ajar(HOME).body, at: placedAt(leftDoorway, [0, 0, 0.05]), velocity: [0, 0, -speed] as Vec };
+    const [at, back] = [[-3, 0, 8], [-3, 0, 3]] as const;
+    let yaw = 0;
+    const said: (string | undefined)[] = [];
+    for (let time = 0; time < 120; time += DT) {
+      // Away for 20 seconds. Then with its back to it, for as long as that.
+      if (time > 21) Object.assign(you, { at: back, velocity: [0, 0, 0], yaw: time > 21 + turnsAfter ? Math.PI : 0 });
+      // And in once more, but only for two.
+      const over = again && time > 24 && time < 26;
+      if (again && time > 23.5 && time < 24) Object.assign(you, { at: placedAt(leftDoorway, [0, 0, 0.05]), velocity: [0, 0, -speed] });
+      const intent = resident.think({ at, yaw, pitch: 0, stands: true, doorways: plaza.doorways, others: over || (time > 1 && time < 21) ? [] : [you] });
+      yaw += intent.look.left;
+      if (intent.say !== said.at(-1)) said.push(intent.say);
+    }
+    return said.filter(Boolean);
+  };
+  expect(says(3.6, 5)).toEqual(['low 1']);
+  expect(says(0, 5)).toEqual([]);
+  expect(says(3.6, 50)).toEqual([]);
+  expect(says(3.6, 7, true)).toEqual([]);
+});
+
+it('talks about a door only on this side of it', () => {
+  for (const seed of [1, 2]) {
+    const sim = ajar(HOME);
+    const { you, back } = visit(sim, leftDoorway, (gone) => gone < 20);
+    hears(sim, seed, 300, (time, one) => (back() && time - back() > 1 ? after(sim, 3)(one) : you(time)), () => expect(sim.body.world).toBe(plaza));
   }
 });
 

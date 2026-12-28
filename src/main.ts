@@ -15,6 +15,7 @@ const LONGEST = 0.1;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#picture')!;
 const mapCanvas = document.querySelector<HTMLCanvasElement>('#map')!;
+const caption = document.querySelector<HTMLElement>('#caption')!;
 const hint = document.querySelector<HTMLElement>('#hint')!;
 document.documentElement.lang = language;
 
@@ -54,7 +55,7 @@ function start(picture: Picture): void {
   });
 
   const you = new Keyboard(canvas);
-  const others = sim.others.map((body) => ({ body, mind: new Resident(), posture: new Posture() }));
+  const others = sim.others.map((body) => ({ body, mind: new Resident(text.back), posture: new Posture() }));
   const postures = others.map((o) => o.posture);
   const map = new PlainMap(mapCanvas);
   const gait = new Gait(matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -74,6 +75,9 @@ function start(picture: Picture): void {
     for (const { body, posture } of others) posture.follow(body, between, sim.timeOf(between));
     picture.show(sim, between, gait, postures);
     sound?.show(sim, between, gait, postures);
+    const heard = sim.heard ?? '';
+    // Told again and again, a screen reader would say it again and again.
+    if (caption.textContent !== heard) caption.textContent = heard;
     if (!mapCanvas.hidden) map.show(sim, between);
     requestAnimationFrame(frame);
   });

@@ -24,13 +24,16 @@ body {
   right: 12px;
 }
 
-#hint {
+#words {
   position: fixed;
-  left: 50%;
-  bottom: 6vh;
-  width: max-content;
-  max-width: calc(100% - 32px);
-  transform: translateX(-50%);
+  inset: auto 16px 6vh;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+#words p {
   padding: 12px 20px;
   border-radius: 10px;
   background: rgb(12 14 24 / 72%);
@@ -38,7 +41,16 @@ body {
   font: 16px/1.6 system-ui, sans-serif;
   text-align: center;
   word-break: keep-all;
-  pointer-events: none;
+}
+
+#words #caption {
+  font-size: clamp(16px, 4vh, 24px);
+  line-height: 1.5;
+}
+
+/* Not `hidden`, or a screen reader may miss the first words. */
+#words #caption:empty {
+  padding: 0;
 }
 
 #hint strong {

@@ -19,7 +19,7 @@ Not like loading a level, and not like opening a link. You see the other world t
 3. You step through, with no cut and no loading screen. The rules are different here, and you find out how by moving.
 4. You turn round. The door is still there, with the plaza behind it.
 
-There is nothing to win.
+Nothing asks you to win. If a clock ever comes, it runs only for whoever crosses its line.
 
 ## The first version
 
@@ -106,18 +106,27 @@ Stylised realism: light, reflections and materials as in life, shapes simpler an
 
 Each step waits until the one before it is fun.
 
-1. **The door.** The plaza, two worlds, alone.
-2. **Someone home.** Somebody lives on the plaza. First it is a body with a small scripted mind, which strolls, looks at you, waves, and goes through the doors and comes back. Then an AI thinks for it, and it talks and remembers what it saw. A small server appears there, to keep the model's key.
-3. **Your machine.** Bring a Bay One blueprint onto the plaza and drive it through the doors. The same car on low gravity is a different car.
-4. **Someone else.** Send a link and a friend is standing on the plaza too. The server now also carries where people are and what they say.
-5. **Someone to be.** A body you choose, seen by others, the same one in every world.
-6. **Other people's doors.** Someone else builds a world and puts its door on the plaza, or sends an AI of their own to live there.
-7. **A living.** People trade what they make and are known for it. Scarcity arrives here and not before.
+1. **The door.** The plaza, two worlds, alone. Done.
+2. **Someone to talk to.** Somebody lives on the plaza, with a body and a small scripted mind, and goes through the doors like you. It notices you: it sees where you go, stays about for a while, and has a word for you when you are back, out of a few that are written down. Next you can say something back, first to written answers, and then an AI thinks for it, talks, and remembers what it saw. A small server appears there, to keep the model's key and count what it costs.
+3. **Race yourself.** A line across the neon road. Run over it and a streak of light runs with you from then on, which is you on your best run.
+4. **Someone to be.** A body you choose, with a shadow and a reflection, the same one in every world.
+5. **Something in your hand.** One thing that every world answers in its own way, such as a sail: worth little on the plaza, a flight on the islands, a gale at your back on the neon road.
+6. **Someone else.** Send a link and a friend is standing on the plaza too, a handful of people at most.
+7. **More worlds.** They come as files that say what a world is and what its rules are, behind a door kept for guests. Our own are made that way first.
+8. **Your machine.** Bring a Bay One blueprint onto the plaza and drive it through the doors. The same car on low gravity is a different car.
+9. **Yours to keep.** A way to be the same person tomorrow and on another computer, without a password, and to keep what you have. A record counts only once the world has run it again and found it true.
+10. **Other people's doors.** Someone who was asked to builds a world and puts its door on the plaza, or sends an AI of their own to live there. What they send says what is there and never runs as code.
+11. **The open plaza.** Anybody may come, and there are many. It takes people to look after it and the law that goes with it, so it is no longer work for one.
+12. **A living.** People trade what they make and are known for it. Scarcity arrives here and not before, and money in it is earned and never sold.
 
-Step 4 is where this becomes the dream rather than a toy. Most visitors will come when no other person is there, which is why somebody lives here first.
+Step 6 is where this becomes the dream rather than a toy. Most visitors will come when no other person is there, which is why somebody lives here first. The friend comes before the machine because the machine is worth more with somebody to see it.
+
+Until step 6 it may cost no more than 20 dollars a month, as a limit that shuts the AI off and not as a hope. Whoever lives here then goes on by its script.
 
 A painted picture can be tried at any point after step 1, since it changes nothing else.
 
 ## Not yet
 
-VR, Unity, multiplayer, avatars, accounts, an economy, quests, chat, a world editor, world models, an AI that thinks for whoever lives on the plaza. The two seams are there for the last two; the models themselves wait. The browser is for finding out quickly whether the door works. A headset can come later without leaving it, through WebXR, so distances are in real metres from the first day.
+Each of these is asked about again when its step comes.
+
+VR, Unity, multiplayer, avatars, accounts, an economy, quests, chat, a world editor, world models, an AI that thinks for whoever lives on the plaza. The two seams are there for the models; the models themselves wait. The browser is for finding out quickly whether the door works. A headset can come later without leaving it, through WebXR, so distances are in real metres from the first day.

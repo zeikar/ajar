@@ -10,6 +10,8 @@ const SHOVE = 6;
 /** How far away somebody is still heard, in metres, and how far to the side the eyes see, as a cosine. */
 const HEARD = 3;
 const ASIDE = 0.25;
+/** How far away you still make out what somebody says. */
+const WORDS = 10;
 
 /** Whether nothing solid is on the straight way from one place to the other. */
 function inSight(solids: readonly Box[], a: Vec, b: Vec): boolean {
@@ -131,6 +133,12 @@ export class Sim implements Surroundings {
       sum[2] += (z / far) * much;
     }
     return sum;
+  }
+
+  /** What you hear somebody say. */
+  get heard(): string | null {
+    const { world, at } = this.body;
+    return this.others.find(({ body }) => body.saying && body.world === world && Math.hypot(...minus(body.at, at)) < WORDS)?.body.saying ?? null;
   }
 
   /** How far the leaf of a door is open, in radians: as far as whoever is nearest to it has it. */
