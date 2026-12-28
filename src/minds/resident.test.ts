@@ -364,3 +364,19 @@ it('takes a step back from whoever is in its face', () => {
   live(sim, 1, 3, () => {});
   expect(flat(sim.body.at, sim.others[0]!.body.at)).toBeGreaterThan(0.95);
 });
+
+it('goes in at the other door when a car stands in one', () => {
+  for (const blocked of [leftDoorway, rightDoorway]) {
+    const sim = ajar(HOME);
+    Object.assign(sim.body, corner);
+    const car = sim.car!;
+    sim.you.enter(car);
+    Object.assign(sim.body, { world: plaza, at: placedAt(blocked, [0, 0, 0.6]) });
+    car.set(0, [0, 0]);
+    car.leave();
+    sim.you.car = null;
+    Object.assign(sim.body, corner);
+    const other = blocked === leftDoorway ? neon : low;
+    expect(live(sim, 3, 240, (one) => one.world === other)).toBe(true);
+  }
+});

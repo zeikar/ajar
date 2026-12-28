@@ -1,7 +1,8 @@
+import { Car, CAR } from './car';
 import type { Passage, Pose } from './door';
 import { carry, carryVelocity, goesThrough, seenFrom } from './door';
 import type { Box, Doorway, Stuff, Vec, World } from './world';
-import { add, turn } from './world';
+import { add, minus, overlap, turn } from './world';
 
 /** Seconds per step. */
 export const DT = 1 / 120;
@@ -16,7 +17,7 @@ const GRIP = 3;
 /** The same for feet that are faster than they can run here: they only slide, but the faster, the more it slows them down. */
 const SLIDE = 0.8;
 /** Metres per second squared that a body can steer with in the air. */
-const AIR = 3;
+export const AIR = 3;
 /**
  * A sail held up over the head, whatever world it is in. `hold` is how much of a fall it takes away, in shares a second:
  * so where there is less weight it sinks slower. `glide` is how fast a body can steer under it, in metres per second.
@@ -38,7 +39,11 @@ const REACH = 3;
 const REWIND = { runUp: 2 / DT, slow: 0.5 / DT, long: 3 / DT };
 const STEEPEST = Math.PI / 2 - 0.02;
 /** Closer than this counts as touching, not as being inside. */
-const SKIN = 1e-4;
+export const SKIN = 1e-4;
+/** The most that a car pushes anybody by in a step, in metres, or it could be through a parapet at their back. */
+const PUSH = 0.05;
+/** Seconds that the eyes take into a car and out of it. */
+const GLIDE = 0.45;
 
 /** Radians to turn by, to the left and up. */
 export interface Look {
@@ -58,7 +63,7 @@ export interface Intent {
   say?: string;
   /** To hold the sail up, for as long as it goes on. */
   sail?: boolean;
-  /** To pick up what is before the eyes, or put down what is held. Only its beginning counts. */
+  /** To pick up what is before the eyes or put down what is held, and to get into a car or out of it. Only its beginning counts. */
   use?: boolean;
 }
 
@@ -92,28 +97,11 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** What a wind that is so much faster than a body does to its sail. */
 const gust = (faster: number): number => clamp(SAIL.gust.share * faster, 0, SAIL.gust.most);
 
-/** The way out of a box for an upright cylinder, seen from above: how deep it is in, and which way is out. */
-function overlap(b: Box, x: number, z: number): { depth: number; out: [number, number] } | null {
-  const dx = x - clamp(x, b.min[0], b.max[0]);
-  const dz = z - clamp(z, b.min[2], b.max[2]);
-  const far = Math.hypot(dx, dz);
-  if (far >= BODY.radius) return null;
-  if (far > 0) return { depth: BODY.radius - far, out: [dx / far, dz / far] };
-  // The middle itself is inside, so the nearest side is the way out.
-  const sides: [number, [number, number]][] = [
-    [x - b.min[0], [-1, 0]],
-    [b.max[0] - x, [1, 0]],
-    [z - b.min[2], [0, -1]],
-    [b.max[2] - z, [0, 1]],
-  ];
-  const [near, out] = sides.reduce((a, c) => (c[0] < a[0] ? c : a));
-  return { depth: BODY.radius + near, out };
-}
-
-/** The rest of what is there: what to bump into and where the doors lead. */
+/** The rest of what is there: what to bump into, where the doors lead and what drives about. */
 export interface Surroundings {
   waysOut(of: World): readonly Passage[];
   solidsOf(world: World): readonly Box[];
+  readonly car: Car | null;
 }
 
 /** Somebody with a body, whoever or whatever moves it. */
@@ -124,11 +112,15 @@ export class Someone {
   /** The way back, if the last step led through a door. */
   private back: Passage | null = null;
   /** Where the body has been since a run-up ago, in a world where falls run backwards. */
-  private readonly trail: { at: Vec; on: boolean }[] = [];
+  private readonly trail: { at: Vec; on: boolean; car: { yaw: number; heights: readonly [number, number] } | null }[] = [];
   /** Whether it is on its way back from a fall. */
   rewinding = false;
   /** Whether a pad has hold of it. */
   thrown = false;
+  /** What they sit in. */
+  car: Car | null = null;
+  /** On the way into a car or out of it: how far the eyes still are from where they belong, and for how many seconds. */
+  private glide = { off: [0, 0, 0] as Vec, left: 0 };
   /** The way out of the wall that it ran into in the last step, if any. */
   private wall: readonly [number, number] | null = null;
 
@@ -159,14 +151,33 @@ export class Someone {
     this.thrown = false;
     body.saying = say ?? null;
     body.sailing = !!sail && !this.rewinding && this.hasRoom();
+    this.glide.left = Math.max(0, this.glide.left - DT);
     if (this.rewinding) return this.goBack();
-    this.push(walk);
-    this.sail();
-    if (jump && body.on) body.velocity = [body.velocity[0], body.world.jump ?? JUMP, body.velocity[2]];
     body.waving = wave;
-    this.moveAcross(shove);
-    this.cross();
-    this.moveUpOrDown();
+    const { car } = this;
+    if (car) {
+      body.sailing = false;
+      const { yaw } = car;
+      car.drive(walk, jump);
+      body.at = add(body.at, [body.velocity[0] * DT, 0, body.velocity[2] * DT]);
+      // The look goes along with it, and it is through a door before it bumps into what stands there.
+      body.yaw += car.yaw - yaw;
+      this.cross();
+      const slant = car.yaw - body.yaw;
+      car.bump();
+      body.yaw = car.yaw - slant;
+      // It may have been pushed back out.
+      const back = this.back as Passage | null;
+      if (back && seenFrom(back.here, body.at)[2] < 0) this.go(back, null);
+    } else {
+      this.push(walk);
+      this.sail();
+      if (jump && body.on) body.velocity = [body.velocity[0], body.world.jump ?? JUMP, body.velocity[2]];
+      this.moveAcross(shove);
+    }
+    if (!this.back) this.cross();
+    if (car) car.moveUpOrDown();
+    else this.moveUpOrDown();
     this.throw();
     this.remember();
     this.goRound();
@@ -174,15 +185,105 @@ export class Someone {
 
   /** Between two steps, the eye. `between` goes from 0, a step ago, to 1, now. */
   eye(between: number): Pose {
+    const feet = this.feet(between);
+    if (!this.car && this.glide.left === 0) return { ...feet, at: add(feet.at, [0, BODY.eye, 0]) };
+    const at = add(feet.at, this.over(between));
+    // Whoever gets into a car that stands in a doorway, or out of it, may come from the other side of it.
+    const way = this.round.waysOut(feet.world).find(({ here }) => {
+      const [x, , z] = seenFrom(here, at);
+      return z < 0 && Math.abs(x) < 1 && seenFrom(here, feet.at)[2] >= 0;
+    });
+    return way ? carry(way, { ...feet, at }) : { ...feet, at };
+  }
+
+  /** How far over the ground the eyes are, and to what side: a car leans with it, and on the way into it or out of it they go from the one place to the other. */
+  private over(between: number): Vec {
+    const { car } = this;
+    let over: Vec = [0, BODY.eye, 0];
+    if (car) {
+      const lean = mix(car.before.tilt, car.tilt, between);
+      over = turn([0, CAR.eye * Math.cos(lean), CAR.eye * Math.sin(lean)], this.seat(between).yaw);
+    }
+    const t = Math.min(1, Math.max(0, this.glide.left + (1 - between) * DT) / GLIDE);
+    return this.glide.left ? add(over, this.glide.off.map((d) => d * t * t * (3 - 2 * t)) as unknown as Vec) : over;
+  }
+
+  /** The same for the place between the feet, or for the middle of the car. */
+  private feet(between: number): Pose {
     const { was, body, back } = this;
     const pose: Pose = {
       world: body.world,
-      at: [mix(was.at[0], body.at[0], between), mix(was.at[1], body.at[1], between) + BODY.eye, mix(was.at[2], body.at[2], between)],
+      at: [mix(was.at[0], body.at[0], between), mix(was.at[1], body.at[1], between), mix(was.at[2], body.at[2], between)],
       yaw: mix(was.yaw, body.yaw, between),
       pitch: mix(was.pitch, body.pitch, between),
     };
     // The body is through the door already, but the eye may still be a hair before it.
     return back && seenFrom(back.here, pose.at)[2] < 0 ? carry(back, pose) : pose;
+  }
+
+  /** The same for the car they sit in: where it is, and how it is turned. */
+  seat(between: number): Pose {
+    const { yaw, before } = this.car!;
+    const feet = this.feet(between);
+    return { ...feet, yaw: feet.yaw - mix(this.was.yaw - before.yaw, this.body.yaw - yaw, between), pitch: 0 };
+  }
+
+  /** Into a car, from wherever they stand. */
+  enter(car: Car): void {
+    const { body } = this;
+    const from = this.eyeIn(car.world);
+    this.car = car;
+    this.move(car, from);
+    car.driver = this;
+    body.on = 'thing';
+  }
+
+  /** Out of it, to where there is room. Without any they stay in. */
+  leave(): void {
+    const { car, body } = this;
+    const there = body.on && car!.slow ? car!.beside((world, at) => this.fits(world, at)) : null;
+    if (!there) return;
+    const from = this.eyeIn(there.world);
+    car!.leave();
+    this.car = null;
+    this.move(there, from);
+    body.on = null;
+  }
+
+  /** The eye, told as another world would tell it if it isn't in that. */
+  private eyeIn(world: World): Pose {
+    const eye = this.eye(1);
+    const way = eye.world === world ? null : this.round.waysOut(eye.world).find((w) => w.world === world);
+    return way ? carry(way, eye) : eye;
+  }
+
+  private move({ world, at }: { world: World; at: Vec }, from: Pose): void {
+    const { body } = this;
+    Object.assign(body, { world, at, yaw: from.yaw, velocity: [0, 0, 0], sailing: false });
+    this.was = { world, at, yaw: from.yaw, pitch: from.pitch };
+    this.back = null;
+    this.trail.length = 0;
+    // If they were still on the way somewhere, that is over.
+    this.glide.left = 0;
+    this.glide = { off: minus(from.at, add(at, this.over(1))), left: GLIDE };
+  }
+
+  /** Where somebody can stand there, if they can: with room for them, and on ground that is no trap. */
+  private fits(world: World, [x, y, z]: Vec): Vec | null {
+    const near = this.round.solidsOf(world).filter((b) => b.max[1] > y - 1 && b.min[1] < y + BODY.height && overlap(b, x, z, BODY.radius));
+    const floors = near.filter((b) => b.max[1] <= y + 0.35);
+    const floor = Math.max(...floors.map((b) => b.max[1]));
+    // With their middle over it, or they would stand on an edge.
+    if (!floors.some((b) => overlap(b, x, z, SKIN)) || near.some((b) => !floors.includes(b) && b.min[1] < floor + BODY.height)) return null;
+    return floors.some((b) => b.max[1] === floor && b.of === world.rewind?.on) ? null : [x, floor, z];
+  }
+
+  /** What there is to bump into: a car that they don't sit in, and everything solid after it, because that has the last word. */
+  private solids(): readonly Box[] {
+    const { world } = this.body;
+    const { car } = this.round;
+    const boxes = car && car !== this.car ? car.boxesIn(world) : [];
+    return boxes.length ? [...boxes, ...this.round.solidsOf(world)] : this.round.solidsOf(world);
   }
 
   private push(walk: Intent['walk']): void {
@@ -240,16 +341,17 @@ export class Someone {
     const body = this.body;
     let [x, y, z] = add(body.at, [(body.velocity[0] + shove[0]) * DT, 0, (body.velocity[2] + shove[2]) * DT]);
     let [vx, vy, vz] = body.velocity;
-    const solids = this.round.solidsOf(body.world).filter((b) => b.max[1] > y + SKIN && b.min[1] < y + BODY.height - SKIN);
+    const solids = this.solids().filter((b) => b.max[1] > y + SKIN && b.min[1] < y + BODY.height - SKIN);
     this.wall = null;
     // Twice, because getting out of one box can lead into the next one in a corner.
     for (let i = 0; i < 2; i++) {
       for (const b of solids) {
-        const hit = overlap(b, x, z);
+        const hit = overlap(b, x, z, BODY.radius);
         if (!hit) continue;
         const [ox, oz] = hit.out;
-        x += ox * hit.depth;
-        z += oz * hit.depth;
+        const much = b.round ? Math.min(PUSH, hit.depth) : hit.depth;
+        x += ox * much;
+        z += oz * much;
         // In the air, what only the head meets holds it up until it has come down below, and then it goes on as fast: under
         // the wall over a door, say.
         if (!body.on && b.min[1] > y) continue;
@@ -266,12 +368,18 @@ export class Someone {
   private cross(): void {
     const body = this.body;
     const through = this.round.waysOut(body.world).find((p) => goesThrough(p.here, this.was.at, body.at));
-    if (!through) return;
+    if (through) this.go(through, this.round.waysOut(through.world).find((p) => p.here === through.there)!);
+  }
+
+  private go(through: Passage, back: Passage | null): void {
+    const { body } = this;
     Object.assign(body, carry(through, body));
     body.velocity = carryVelocity(through, body.velocity);
     this.was = carry(through, this.was);
-    this.back = this.round.waysOut(body.world).find((p) => p.here === through.there)!;
+    this.back = back;
     this.trail.length = 0;
+    this.glide.off = carryVelocity(through, this.glide.off);
+    this.car?.cross(through);
   }
 
   private moveUpOrDown(): void {
@@ -281,8 +389,8 @@ export class Someone {
     let y = from + body.velocity[1] * DT - (gravity * DT * DT) / 2;
     let rise = body.velocity[1] - gravity * DT;
     body.on = null;
-    for (const b of this.round.solidsOf(body.world)) {
-      const hit = overlap(b, x, z);
+    for (const b of this.solids()) {
+      const hit = overlap(b, x, z, BODY.radius);
       // Walls are touched all the time, and they are nothing to stand on.
       if (!hit || hit.depth < SKIN) continue;
       if (from >= b.max[1] - SKIN && y <= b.max[1]) {
@@ -323,7 +431,7 @@ export class Someone {
     const { on: onto, below, within: [x0, z0, x1, z1] } = world.rewind;
     const fell = on === onto || at[1] < below || at[0] < x0 || at[0] > x1 || at[2] < z0 || at[2] > z1;
     const held = on !== null && !fell && !this.thrown;
-    trail.push({ at, on: held });
+    trail.push({ at, on: held, car: this.car ? { yaw: this.car.yaw, heights: this.car.heights } : null });
     // It starts on ground that holds, so that a fall leads back neither into the one before nor to where a pad throws.
     if (held) while (trail.length > REWIND.runUp || !trail[0]!.on) trail.shift();
     this.rewinding = fell;
@@ -349,8 +457,13 @@ export class Someone {
   private goBack(): void {
     const { body, trail } = this;
     trail.length = Math.max(1, trail.length - (trail.length > REWIND.slow ? Math.max(2, Math.ceil((2 * trail.length) / REWIND.long)) : 1));
-    const { at } = trail.at(-1)!;
+    const { at, car } = trail.at(-1)!;
     this.rewinding = trail.length > 1;
+    if (car && this.car) {
+      this.car.still();
+      body.yaw += car.yaw - this.car.yaw;
+      this.car.set(car.yaw, car.heights);
+    }
     body.velocity = this.rewinding ? [(at[0] - body.at[0]) / DT, (at[1] - body.at[1]) / DT, (at[2] - body.at[2]) / DT] : [0, 0, 0];
     body.at = at;
     body.on = null;

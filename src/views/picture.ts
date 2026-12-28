@@ -9,6 +9,7 @@ import type { Sim } from '../sim/sim';
 import { BODY } from '../sim/someone';
 import type { Doorway, World } from '../sim/world';
 import { add, turn } from '../sim/world';
+import type { Bearings } from './car';
 import type { Posture } from './figure';
 import type { Gait } from './gait';
 import { Outside } from './outside';
@@ -97,16 +98,17 @@ export class Picture implements View {
     this.composer.addPass(new OutputPass());
   }
 
-  show(sim: Sim, between: number, { lift, rush }: Gait, postures: readonly Posture[]): void {
-    this.camera.fov = VIEW.high + VIEW.more * rush;
+  show(sim: Sim, between: number, gait: Gait, postures: readonly Posture[], car: Bearings): void {
+    this.camera.fov = VIEW.high + VIEW.more * gait.rush;
     this.fit();
     const was = this.now;
-    this.now = { sim, between, eye: this.outside.from(sim, between, lift), time: sim.timeOf(between) };
+    this.now = { sim, between, eye: this.outside.from(sim, between, sim.you.car ? car.lift.at : gait.lift), time: sim.timeOf(between) };
     const people = sim.everybody.map((one, i) => ({ feet: one.eye(between), posture: postures[i]! }));
-    for (const { feet } of people) feet.at = add(feet.at, [0, -BODY.eye, 0]);
+    // Whoever sits in the car goes up and down with it.
+    for (const [i, { feet }] of people.entries()) feet.at = add(feet.at, [0, (sim.everybody[i]!.car ? car.lift.at : 0) - BODY.eye, 0]);
     const share = 1 - Math.exp(-14 * Math.min(0.1, this.now.time - (was?.time ?? 0)));
     for (const scene of this.scenes.values()) {
-      scene.place(people);
+      scene.place(people, car);
       scene.arrange(sim.things.all, share);
     }
     this.stepOnto(sim);

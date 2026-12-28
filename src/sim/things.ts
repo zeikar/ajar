@@ -14,6 +14,8 @@ const [GRID, NEARER] = [0.05, 0.1];
 const ROUND = 0.9;
 /** Before a door, where nothing may stand, or somebody would be shut in: so far to either side, up and out. */
 const WAY: Vec = [1, 3, 1.9];
+/** The same for where the car belongs, to every side. */
+const BAY: Vec = [0.7, 1.5, 1.4];
 const HAIR = 1e-4;
 
 /** Something that can be picked up, where it is now. */
@@ -44,12 +46,15 @@ export class Things {
   /** Goes up whenever something has been put down. */
   moves = 0;
   private readonly solids = new Map<World, readonly Box[]>();
-  private readonly using = new Set<Someone>();
   /** What is nowhere yet. */
   private readonly out = new Set<Kept>();
 
-  /** `standing` is everything solid that stays where it is. */
-  constructor(worlds: readonly World[], private readonly standing: ReadonlyMap<World, readonly Box[]>) {
+  /** `standing` is everything solid that stays where it is, and `carIn` what there is of the car. */
+  constructor(
+    worlds: readonly World[],
+    private readonly standing: ReadonlyMap<World, readonly Box[]>,
+    private readonly carIn: (world: World) => readonly Box[],
+  ) {
     this.all = worlds.flatMap((world) => (world.things ?? []).map((t) => ({ ...t, world, by: null })));
     for (const world of worlds) this.settle(world);
   }
@@ -85,12 +90,12 @@ export class Things {
     return seen;
   }
 
-  /** After each step of the bodies. `wanting` are those who want to pick something up or put it down. */
+  /** After each step of the bodies. `wanting` are those who want to pick something up or put it down, from now on. */
   step(everybody: readonly Someone[], wanting: ReadonlySet<Someone>): void {
     const bodies = everybody.map((o) => o.body);
     for (const who of everybody) {
       const held = this.held(who);
-      const asks = wanting.has(who) && !this.using.has(who) && !who.rewinding;
+      const asks = wanting.has(who);
       if (held) {
         const gone = who.body.world !== held.world;
         if (!gone && !who.rewinding) this.carry(held, who.body, bodies);
@@ -106,8 +111,6 @@ export class Things {
         if (thing) this.let(thing, who);
       }
     }
-    this.using.clear();
-    for (const who of wanting) this.using.add(who);
   }
 
   private let(thing: Kept, by: Someone | null): void {
@@ -144,9 +147,13 @@ export class Things {
       solids.some(({ min, max }) => Math.abs(max[1] - place.at[1]) < HAIR && x! > min[0] - HAIR && x! < max[0] + HAIR && z! > min[2] - HAIR && z! < max[2] + HAIR),
     );
     const { radius, height } = BODY;
+    const { doorways, parking } = thing.world;
     const taken = [
       ...solids,
-      ...thing.world.doorways.map((d) => boxAt(d, 'thing', [-WAY[0], 0, 0], WAY)),
+      ...doorways.map((d) => boxAt(d, 'thing', [-WAY[0], 0, 0], WAY)),
+      // The car has to have a place to come back to.
+      ...(parking ? [boxAt(parking, 'thing', [-BAY[0], 0, -BAY[2]], BAY)] : []),
+      ...this.carIn(thing.world),
       ...bodies.filter((b) => b.world === thing.world).map(({ at }) => box('thing', add(at, [-radius, 0, -radius]), add(at, [radius, height, radius]))),
     ];
     return stands && !boxes.some((b) => taken.some((o) => meet(b, o)));
@@ -225,7 +232,7 @@ const under = ({ min, max }: Box, y: number, [x0, z0, x1, z1]: Area): boolean =>
   Math.abs(max[1] - y) < HAIR && x0 < max[0] - HAIR && x1 > min[0] + HAIR && z0 < max[2] - HAIR && z1 > min[2] + HAIR;
 
 /** From the eyes to as far as an arm would reach, and the same way over the ground. */
-function lookOf({ body: { at, yaw, pitch } }: { body: Body }): { eye: Vec; end: Vec; way: Vec } {
+export function lookOf({ body: { at, yaw, pitch } }: { body: Body }): { eye: Vec; end: Vec; way: Vec } {
   const eye = add(at, [0, BODY.eye, 0]);
   const way = turn([0, 0, -1], yaw);
   const end = add(eye, [way[0] * Math.cos(pitch) * REACH, Math.sin(pitch) * REACH, way[2] * Math.cos(pitch) * REACH]);

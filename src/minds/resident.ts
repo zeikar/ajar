@@ -191,6 +191,8 @@ export class Resident implements Mind {
   /** When it is time for a door again, and for which. */
   private due: number;
   private next = 0;
+  /** How often the doors didn't let it in. */
+  private refused = 0;
   private arrived = -Infinity;
   private pushedOut = false;
   /** When it last stepped back from somebody. */
@@ -264,7 +266,7 @@ export class Resident implements Mind {
     // Whoever stands right behind the door may push it straight out again. Then it tries once more, and not in the middle.
     this.pushedOut = this.time - this.arrived < 3;
     this.arrived = this.time;
-    this.lost = 0;
+    this.lost = this.refused = 0;
     this.company = null;
     this.busy = false;
     this.done = this.pushedOut;
@@ -399,6 +401,8 @@ export class Resident implements Mind {
         // Drops all this, also what called it.
         this.lost++;
         this.busy = false;
+        // Twice not in at the same door: whatever is in its way stays there, so it is the other one's turn, in a while.
+        if (this.now.doorways === plaza.doorways && this.time >= this.due && ++this.refused % 2 === 0) [this.next, this.due] = [1 - this.next, this.time + this.some(8, 16)];
         this.doing = this.live();
       }
       const brake = 0.6 * (pace > 4 ? EFFORT.run : EFFORT.stroll);

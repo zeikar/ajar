@@ -7,6 +7,8 @@ import { ease, mix } from './bones';
 
 /** Metres behind the eyes and above them, and how it is in front of you, where it looks at your middle. */
 const ARM = { long: 3.3, up: 0.3 };
+/** Behind a car it is further off, and high enough to see over it. */
+const CAR = { long: 5, up: 1.05 };
 const FRONT = { long: 2.7, up: -0.4 };
 /** Seconds that it takes to get there, and that a new coat is shown for. */
 const [SWING, SHOWN] = [0.45, 3.2];
@@ -38,6 +40,7 @@ export class Outside {
   private out = 0;
   private round = 0;
   private arm = 0;
+  private drives = 0;
 
   /** `still` is for people whom a swinging view makes ill. */
   constructor(private readonly still: boolean) {}
@@ -56,18 +59,21 @@ export class Outside {
     const step = dt / SWING;
     this.out = Math.min(1, Math.max(0, this.out + (this.on || shows ? step : -step)));
     this.round = Math.min(1, Math.max(0, this.round + (shows && !this.still ? step / 3 : -step / 1.5)));
+    this.drives = Math.min(1, Math.max(0, this.drives + (sim.you.car ? step : -step) / 1.5));
     const eye = sim.eye(between);
+    const drives = ease(0, 1, this.drives);
+    const arm = { long: mix(ARM.long, CAR.long, drives), up: mix(ARM.up, CAR.up, drives) };
     const out = ease(0, 1, this.out);
     const round = ease(0, 1, this.round);
     const at = add(eye.at, [0, lift * (1 - out), 0]);
     const pose: Pose = { world: eye.world, at, yaw: eye.yaw + ROUND * round, pitch: mix(eye.pitch, -0.1, round) };
     const down = Math.min(pose.pitch, UNDER);
     const back = turn([0, -Math.sin(down), Math.cos(down)], pose.yaw);
-    const long = mix(ARM.long, FRONT.long, round);
+    const long = mix(arm.long, FRONT.long, round);
     const behind = (up: number) => (far: number): Vec => add(at, [back[0] * far, (back[1] + up) * far, back[2] * far]);
     const through = (end: Vec): Passage | undefined => sim.waysOut(eye.world).find(({ here }) => goesThrough(here, at, end));
     /** How much it gets up on its way out, a metre. */
-    let up = mix(ARM.up, FRONT.up, round) / long;
+    let up = mix(arm.up, FRONT.up, round) / long;
     const level = through(behind(0)(long));
     if (level) {
       // Whoever has jumped through a door has it under the lintel all the same.

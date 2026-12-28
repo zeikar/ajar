@@ -55,7 +55,10 @@ export class Gait {
     this.rush = this.still ? 0 : this.rush + (felt(speed) - this.rush) * Math.min(1, dt * 4);
     this.pace += ((on ? Math.min(1, speed / 3) : 0) - this.pace) * Math.min(1, dt * 8);
 
-    if (on) {
+    if (sim.you.car) {
+      // The springs of the car do what the knees did.
+      this.falling = this.pace = 0;
+    } else if (on) {
       const before = Math.floor(this.phase);
       this.phase += (speed * dt) / Math.max(this.long, speed / CADENCE);
       if (Math.floor(this.phase) > before) this.footfall = 0.45 + 0.55 * Math.min(1, speed / 3.6);
@@ -66,7 +69,7 @@ export class Gait {
         this.phase = Math.floor(this.phase) + 0.02;
       }
     }
-    this.falling = on ? 0 : Math.max(0, -v[1]);
+    this.falling = on || sim.you.car ? 0 : Math.max(0, -v[1]);
 
     // In small steps, or a slow picture would throw it about.
     for (let left = dt; left > 0; left -= 0.008) {

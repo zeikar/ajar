@@ -5,6 +5,7 @@ import { ajar } from './sim/ajar';
 import { DT } from './sim/someone';
 import type { Arrangement } from './sim/things';
 import { language, text } from './text';
+import { Bearings } from './views/car';
 import { COATS } from './views/coats';
 import { Posture } from './views/figure';
 import { Gait } from './views/gait';
@@ -76,6 +77,7 @@ function start(picture: Picture): void {
   const postures = [yours, ...others.map((o) => o.posture)];
   const map = new PlainMap(mapCanvas);
   const gait = new Gait(still);
+  const car = new Bearings(still);
   let sound: Sound | null = null;
   for (const deed of ['pointerdown', 'pointerup', 'keydown'] as const) addEventListener(deed, () => (sound ??= new Sound()).wake());
   let last = performance.now();
@@ -89,15 +91,17 @@ function start(picture: Picture): void {
     for (; owed >= DT; owed -= DT) sim.step(you.think(), ...others.map(({ body, mind }) => mind.think(sim.senses(body))));
     const between = owed / DT;
     gait.follow(sim, between);
-    for (const [i, one] of sim.everybody.entries()) postures[i]!.follow(one, between, sim.timeOf(between));
-    picture.show(sim, between, gait, postures);
-    sound?.show(sim, between, gait, postures);
+    car.follow(sim.car, between, sim.timeOf(between));
+    for (const [i, one] of sim.everybody.entries()) postures[i]!.follow(one, between, sim.timeOf(between), car);
+    picture.show(sim, between, gait, postures, car);
+    sound?.show(sim, between, gait, postures, car);
     if (sim.things.moves > moves) {
       ({ moves } = sim.things);
       keep(PLACES, JSON.stringify(sim.things.arrangement()));
     }
     const before = sim.things.before(sim.you);
-    const said = sim.heard ?? (sim.things.held(sim.you) ? text.put : before ? text.take(text.things[before.name] ?? before.name) : '');
+    const does = sim.you.car ? (sim.you.car.slow ? text.drive : '') : sim.things.held(sim.you) ? text.put : sim.boards(sim.you) ? text.board : '';
+    const said = sim.heard ?? (does ? does : before && !sim.you.car ? text.take(text.things[before.name] ?? before.name) : '');
     // Told again and again, a screen reader would say it again and again.
     if (caption.textContent !== said) caption.textContent = said;
     if (!mapCanvas.hidden) map.show(sim, between);

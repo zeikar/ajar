@@ -42,7 +42,7 @@ export const seenFrom = (doorway: Doorway, point: Vec): Vec => turn(minus(point,
 export const placedAt = (doorway: Doorway, point: Vec): Vec => add(turn(point, doorway.yaw), doorway.at);
 
 /** Going in at the front of one doorway is coming out at the front of the other, so half a turn is added. */
-const turned = ({ here, there }: Passage): number => there.yaw - here.yaw + Math.PI;
+export const turned = ({ here, there }: Passage): number => there.yaw - here.yaw + Math.PI;
 
 export const carryVelocity = (through: Passage, v: Vec): Vec => turn(v, turned(through));
 export function carry(through: Passage, { at, yaw, pitch }: Pose): Pose {

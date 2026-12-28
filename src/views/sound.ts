@@ -3,6 +3,7 @@ import { carry, LEAF, seenFrom } from '../sim/door';
 import type { Sim } from '../sim/sim';
 import type { Box, Stuff, Vec, World } from '../sim/world';
 import { minus, turn } from '../sim/world';
+import type { Bearings } from './car';
 import type { Posture } from './figure';
 import type { Gait } from './gait';
 import type { View } from './view';
@@ -12,7 +13,7 @@ const files = import.meta.glob<string>('./sounds/*.mp3', { query: '?url', import
 /** Sounds that go round and round. They last whole seconds, and their first half second comes again after that, so that the turn can be anywhere in it. */
 const ROUND = 0.25;
 /** Several of a kind in one file, one after the other, each that many seconds long. */
-const SPLIT = { marble: 0.5, rock: 0.5, wood: 0.5, splash: 0.6, land: 0.6, dash: 1, gate: 0.5, sail: 0.6 };
+const SPLIT = { marble: 0.5, rock: 0.5, wood: 0.5, splash: 0.6, land: 0.6, dash: 1, gate: 0.5, sail: 0.6, thud: 0.6 };
 type Hit = keyof typeof SPLIT;
 
 const footfalls: Partial<Record<Stuff, Hit>> = { rock: 'rock', ledge: 'rock', cliff: 'rock', pool: 'splash', wood: 'wood', thing: 'wood' };
@@ -43,6 +44,9 @@ export class Sound implements View {
   private readonly water = this.context.createGain();
   /** The air in your ears. */
   private readonly wind = this.context.createGain();
+  /** The car that you sit in. */
+  private readonly motor = this.context.createGain();
+  private hum: AudioBufferSourceNode | null = null;
   private readonly hits = new Map<Hit, AudioBuffer>();
   private last = -1;
   private was: { eye: Pose; hurled: boolean; sailing: boolean; moves: number } | null = null;
@@ -55,9 +59,12 @@ export class Sound implements View {
     this.water.connect(this.rooms.plaza.loud);
     this.wind.gain.value = 0;
     this.wind.connect(this.out);
+    this.motor.gain.value = 0;
+    this.motor.connect(this.out);
     for (const [name, { loud }] of Object.entries(this.rooms)) void this.loop(name, loud);
     void this.loop('water', this.water);
     void this.loop('wind', this.wind);
+    void this.loop('motor', this.motor).then((hum) => (this.hum = hum));
     for (const hit of Object.keys(SPLIT) as Hit[]) void this.load(hit).then((b) => b && this.hits.set(hit, b));
     document.addEventListener('visibilitychange', () => void (document.hidden ? this.context.suspend() : this.context.resume()));
   }
@@ -67,7 +74,7 @@ export class Sound implements View {
     if (this.context.state !== 'running') void this.context.resume();
   }
 
-  show(sim: Sim, between: number, gait: Gait, postures: readonly Posture[]): void {
+  show(sim: Sim, between: number, gait: Gait, postures: readonly Posture[], car: Bearings): void {
     const eye = sim.eye(between);
     const ways = sim.waysOut(eye.world);
     const doors = ways.map((way) => this.throughDoor(eye, way, sim.leafOf(way.door, between)));
@@ -93,6 +100,11 @@ export class Sound implements View {
     this.set(this.water.gain, 0.9 / (1 + (far / 2.2) ** 2));
 
     this.set(this.wind.gain, 1.1 * gait.wind ** 1.3);
+
+    // The faster, the higher and the louder it hums, and in the air there is nothing to hold it.
+    this.set(this.motor.gain, sim.you.car ? 0.12 + 0.4 * (1 - Math.exp(-car.speed / 5)) : 0);
+    if (this.hum) this.set(this.hum.playbackRate, 0.62 + 0.07 * Math.min(14, car.speed) + (sim.you.car && !sim.body.on ? 0.12 : 0));
+    if (car.thud) this.hit('thud', 0.7 * car.thud);
 
     const { was } = this;
     // By a pad, or back from a fall. Both last longer than a picture.
@@ -177,12 +189,13 @@ export class Sound implements View {
     source.start(0, which * SPLIT[of], SPLIT[of]);
   }
 
-  private async loop(name: string, to: AudioNode): Promise<void> {
+  private async loop(name: string, to: AudioNode): Promise<AudioBufferSourceNode | null> {
     const buffer = await this.load(name);
-    if (!buffer) return;
+    if (!buffer) return null;
     const source = new AudioBufferSourceNode(this.context, { buffer, loop: true, loopStart: ROUND, loopEnd: Math.floor(buffer.duration) + ROUND });
     source.connect(to);
     source.start(0, ROUND);
+    return source;
   }
 
   /** Without a sound the rest goes on. */

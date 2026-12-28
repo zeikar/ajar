@@ -21,6 +21,8 @@ const en = {
   /** What you can do with what is before you at home, and with what you have in your hands. */
   take: (what: string) => `G to pick up the ${what}`,
   put: 'Look where it should go · G to put it down',
+  board: 'G to get into the car',
+  drive: 'W and S to drive · A and D to steer · Space to hop · G to get out',
   things: {
     sofa: 'sofa',
     table: 'table',
@@ -76,6 +78,8 @@ const ko: typeof en = {
   },
   take: (what) => `${what} · G 들기`,
   put: '둘 곳을 바라보세요 · G 내려놓기',
+  board: '자동차 · G 타기',
+  drive: 'W S 앞뒤로 · A D 핸들 · Space 폴짝 · G 내리기',
   things: {
     sofa: '소파',
     table: '테이블',

@@ -1,10 +1,11 @@
+import { Car } from './car';
 import type { Door, Passage, Pose } from './door';
-import { carry, frame, LEAF, leafAngle, openLeaf, seenFrom } from './door';
+import { carry, frame, goesThrough, LEAF, leafAngle, openLeaf, seenFrom } from './door';
 import type { Body, Intent, Look, Senses, Surroundings } from './someone';
 import { BODY, DT, Someone } from './someone';
-import { Things } from './things';
+import { lookOf, Things } from './things';
 import type { Box, Doorway, Vec, World } from './world';
-import { entry, minus, turn } from './world';
+import { add, entry, minus, turn } from './world';
 
 /** Metres per second that two bodies push each other apart with when they are in the same place, and less the less they are. */
 const SHOVE = 6;
@@ -13,6 +14,12 @@ const HEARD = 3;
 const ASIDE = 0.25;
 /** How far away you still make out what somebody says. */
 const WORDS = 10;
+/** From where you may be seen, in metres behind your eyes. What is in front of them looks back at you. */
+const AROUND = [0, 3.3, -2.7];
+/** How far to the side any of these sees, as a cosine. */
+const WIDE = 0.35;
+/** How far along an endless road a car can be left behind, in metres. */
+const LOST = 640;
 
 /**
  * Where every body is, where the doors are and what each world allows. Knows nothing of screens or keyboards. What it is
@@ -24,6 +31,10 @@ export class Sim implements Surroundings {
   /** You, and then the others. */
   readonly everybody: readonly Someone[];
   readonly things: Things;
+  /** Yours. It belongs at your place, and anybody could drive it. */
+  readonly car: Car | null;
+  /** Whoever still has that key down. */
+  private using = new Set<Someone>();
   private time = 0;
   private readonly passages = new Map<World, readonly Passage[]>();
 
@@ -48,7 +59,9 @@ export class Sim implements Surroundings {
         ),
       );
     }
-    this.things = new Things(worlds, standing);
+    this.things = new Things(worlds, standing, (world) => this.car?.boxesIn(world) ?? []);
+    const parking = worlds.find((w) => w.parking);
+    this.car = parking ? new Car(this, parking, parking.parking!) : null;
     this.you = new Someone(this, start);
     this.others = others.map((pose) => new Someone(this, pose));
     this.everybody = [this.you, ...this.others];
@@ -102,15 +115,76 @@ export class Sim implements Surroundings {
     // All of them first, so that it makes no difference who steps before whom.
     const shoves = all.map((one) => this.shove(one, all));
     const intents = [intent, ...others];
+    const { world, at } = this.body;
+    const left = this.car && !this.car.driver ? this.car : null;
     all.forEach((one, i) => one.step(intents[i]!, shoves[i]!));
-    this.things.step(all, new Set(all.filter((_, i) => intents[i]!.use)));
+    const using = new Set(all.filter((_, i) => intents[i]!.use));
+    const wanting = new Set([...using].filter((one) => !this.using.has(one) && !one.rewinding));
+    this.using = using;
+    for (const one of wanting) {
+      if (one.car) one.leave();
+      else if (this.boards(one)) one.enter(this.car!);
+      else continue;
+      wanting.delete(one);
+    }
+    this.things.step(all, wanting);
+    // Where you go round, it does with you, or it would be gone from behind you.
+    if (left?.world === world && world.forever && at[0] - this.body.at[0] > world.forever.length / 2) left.shift(-world.forever.length);
+    this.fetch();
+  }
+
+  /** Whether somebody looks at the car from close by and could get in. */
+  boards(who: Someone): boolean {
+    const { car } = this;
+    if (!car || car.driver || this.things.held(who)) return false;
+    const { eye, end } = lookOf(who);
+    const near = (boxes: readonly Box[]): number => Math.min(...boxes.map((b) => entry(b, eye, end) ?? Infinity));
+    const far = near(car.boxesIn(who.body.world));
+    return far < Infinity && far < near(this.solidsOf(who.body.world));
+  }
+
+  /** A car that was left behind in another world, or on an endless road, is back at your place as soon as nobody sees it go. */
+  private fetch(): void {
+    const { car, body } = this;
+    const home = this.worlds.find((w) => w.parking);
+    if (!car || !home || car.driver || car.world === home || car.world === home.outlook) return;
+    if (body.world === car.world && (!car.world.forever || Math.abs(body.at[0] - car.at[0]) < LOST)) return;
+    if (body.world !== car.world && this.sees(car)) return;
+    // Nor does it come before your eyes.
+    const way = minus(home.parking!.at, body.at);
+    const ahead = turn([0, 0, -1], body.yaw);
+    if (body.world === home && (Math.hypot(...way) < 6 || way[0] * ahead[0] + way[2] * ahead[2] > 0)) return;
+    const { at } = home.parking!;
+    if (!this.everybody.some((o) => o.body.world === home && Math.hypot(o.body.at[0] - at[0], o.body.at[2] - at[2]) < 2)) car.park();
+  }
+
+  /** Whether any of a car in another world can be seen through a door, out of your eyes or in a picture of you. */
+  private sees(car: Car): boolean {
+    const { body } = this;
+    if (car.boxesIn(body.world).length) return true;
+    const eye = this.eye(1).at;
+    const [bx, , bz] = turn([0, 0, 1], body.yaw);
+    return this.waysOut(car.world).some((back) => {
+      if (back.world !== body.world) return false;
+      const parts = [-1.4, -0.7, 0, 0.7, 1.4].flatMap((ahead) => [-0.7, 0.7].flatMap((aside) => [0, 1.2].map((up) => add(car.at, add(turn([aside, 0, -ahead], car.yaw), [0, up, 0])))));
+      return parts.some((at) => {
+        const to = carry(back, { world: car.world, at, yaw: 0, pitch: 0 }).at;
+        return AROUND.some((far) => {
+          const from = add(eye, [bx * far, 0, bz * far]);
+          const [x, , z] = minus(to, from);
+          return goesThrough(back.there, from, to) && (x * bx + z * bz) * (far < 0 ? 1 : -1) > WIDE * Math.hypot(x, z);
+        });
+      });
+    });
   }
 
   /** Nobody is a wall to anybody else, or somebody in a doorway would shut you out. They push each other aside. */
   private shove({ body }: Someone, all: readonly Someone[]): Vec {
     const sum: [number, number, number] = [0, 0, 0];
+    if (body === this.car?.driver?.body) return sum;
     for (const { body: other } of all) {
-      if (other === body) continue;
+      // Whoever drives is as solid as the car.
+      if (other === body || other === this.car?.driver?.body) continue;
       // Also over a sill, or whoever comes through would be pushed straight back by somebody behind it. But not through the back of a door.
       const way = this.waysOut(other.world).find((w) => w.world === body.world && seenFrom(w.there, body.at)[2] >= 0 && seenFrom(w.here, other.at)[2] >= 0);
       if (other.world !== body.world && !way) continue;
@@ -131,11 +205,10 @@ export class Sim implements Surroundings {
     return this.others.find(({ body }) => body.saying && body.world === world && Math.hypot(...minus(body.at, at)) < WORDS)?.body.saying ?? null;
   }
 
-  /** How far the leaf of a door is open, in radians: as far as whoever is nearest to it has it. */
+  /** How far the leaf of a door is open, in radians: as far as whoever is nearest to it has it, or a car that was left there. */
   leafOf(door: Door, between: number): number {
     return Math.max(
-      ...this.everybody.flatMap((one) => {
-        const { world, at } = one.eye(between);
+      ...[...this.everybody.map((one) => one.eye(between)), ...(this.car && !this.car.driver ? [this.car] : [])].flatMap(({ world, at }) => {
         return [door.outer, door.inner].filter((d) => world.doorways.includes(d)).map((d) => leafAngle(d, at));
       }),
       LEAF.ajar,

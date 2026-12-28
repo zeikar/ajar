@@ -7,6 +7,8 @@ import type { Box, Doorway, Stuff, World } from '../sim/world';
 import { turn } from '../sim/world';
 import { LIGHTS, skyBall, stars } from './air';
 import { boxesShape } from './boxes';
+import type { Bearings } from './car';
+import { Carriage } from './car';
 import { city } from './city';
 import { decor } from './decor';
 import { furniture } from './furniture';
@@ -64,6 +66,12 @@ const mists: Record<string, THREE.Color> = {
   'home plaza': new THREE.Color(1, 0.86, 0.7),
 };
 
+/** Leaves what is before that sill, or everything. */
+function cutAt(cut: THREE.Plane, sill: Doorway | null): void {
+  if (sill) cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...turn([0, 0, 1], sill.yaw)), new THREE.Vector3(...sill.at));
+  else cut.set(new THREE.Vector3(0, 1, 0), 1e4);
+}
+
 /** Sun or moon, with a shadow that covers so many metres each way round the middle. */
 function light(of: World['name'], reach: number, middle: readonly [number, number, number]): THREE.Object3D[] {
   const { towards, colour, strength } = LIGHTS[of];
@@ -92,6 +100,7 @@ export class WorldScene {
   private readonly masks = new Map<Doorway, { hole: THREE.Mesh; blind: THREE.Mesh }>();
   private readonly leaves: { door: Door; hinge: THREE.Group }[] = [];
   private readonly things = new Map<string, THREE.Group>();
+  private readonly car: { carriage: Carriage; cut: THREE.Plane };
   private readonly people: { figure: Figure; cut: THREE.Plane; near: boolean }[] = [];
   /** What is left out of a picture that it isn't in, and the room it takes. */
   private readonly pieces: { object: THREE.Object3D; box: THREE.Box3 }[] = [];
@@ -142,6 +151,9 @@ export class WorldScene {
     }
     for (const way of ways) this.hangDoor(way);
     for (let i = 0; i < people; i++) this.welcome();
+    const { look, cut } = this.halved();
+    this.car = { carriage: new Carriage(look), cut };
+    this.scene.add(this.car.carriage.object);
     // Everything is drawn once at the start, so that nothing is left to load when you turn round or step through.
     this.scene.traverse((o) => (o.frustumCulled = false));
   }
@@ -290,13 +302,20 @@ export class WorldScene {
     side.add(hinge);
   }
 
-  private welcome(): void {
+  /** Looks for what goes through doors, and what cuts it at the sill. */
+  private halved(): { look: (of: Look) => THREE.Material; cut: THREE.Plane } {
     const cut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e4);
     const looks = new Map<Look, THREE.Material>();
-    const figure = new Figure((of) => {
+    const look = (of: Look): THREE.Material => {
       if (!looks.has(of)) looks.set(of, Object.assign(surface(of, this.world, this.setting), { clippingPlanes: [cut] }));
       return looks.get(of)!;
-    });
+    };
+    return { look, cut };
+  }
+
+  private welcome(): void {
+    const { look, cut } = this.halved();
+    const figure = new Figure(look);
     figure.lookOut(false);
     this.people.push({ figure, cut, near: false });
     this.scene.add(figure.object);
@@ -315,8 +334,9 @@ export class WorldScene {
     return feet.world === this.world.outlook ? { at: feet, sill: feet.world.doorways.find(reaches) ?? null, near: false } : null;
   }
 
-  /** Before each picture: where everybody is, you first. */
-  place(people: readonly { feet: Pose; posture: Posture }[]): void {
+  /** Before each picture: where everybody is, you first, and the car. */
+  place(people: readonly { feet: Pose; posture: Posture }[], car: Bearings): void {
+    this.drive(car);
     for (const [i, { feet, posture }] of people.entries()) {
       const one = this.people[i]!;
       const { figure, cut } = one;
@@ -331,9 +351,25 @@ export class WorldScene {
       figure.hold(posture, !this.shaded);
       if (!here) continue;
       object.rotation.y = here.at.yaw;
-      if (here.sill) cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...turn([0, 0, 1], here.sill.yaw)), new THREE.Vector3(...here.sill.at));
-      else cut.set(new THREE.Vector3(0, 1, 0), 1e4);
+      cutAt(cut, here.sill);
     }
+  }
+
+  private drive(car: Bearings): void {
+    const { carriage, cut } = this.car;
+    const { object } = carriage;
+    const here = car.pose && this.standing(car.pose);
+    object.visible = here !== null || !this.shaded;
+    const at = new THREE.Vector3(...(here?.at.at ?? [0, -1e3, 0]));
+    if (!object.position.equals(at)) {
+      if (here?.near ?? true) this.moved = true;
+      else this.stirred = true;
+    }
+    object.position.copy(at);
+    carriage.hold(car);
+    if (!here) return;
+    object.rotation.y = here.at.yaw;
+    cutAt(cut, here.sill);
   }
 
   /** Before each picture as well: where things are. They take a moment to get there, `share` of the way in this picture, and hang in the air a little while somebody has them. */

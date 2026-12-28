@@ -24,7 +24,7 @@ export class PlainMap implements View {
     pen.fillRect(0, 0, SIZE, SIZE);
     pen.setTransform(SCALE, 0, 0, SCALE, SIZE / 2 - at[0] * SCALE, SIZE / 2 - at[2] * SCALE);
     // The higher the lighter, and what is over your head is only an outline.
-    for (const { min, max } of [...sim.solidsOf(world)].sort((a, b) => a.max[1] - b.max[1])) {
+    for (const { min, max } of [...sim.solidsOf(world), ...(sim.car?.boxesIn(world) ?? [])].sort((a, b) => a.max[1] - b.max[1])) {
       const area = [min[0], min[2], max[0] - min[0], max[2] - min[2]] as const;
       pen.fillStyle = `hsl(220 15% ${Math.min(80, Math.max(12, 40 + max[1] * 4))}%)`;
       pen.strokeStyle = '#000';

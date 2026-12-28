@@ -3,6 +3,7 @@ import type { Someone } from '../sim/someone';
 import { BODY } from '../sim/someone';
 import type { Vec } from '../sim/world';
 import { BONE, ease, facing, JOINT, LIMB, limb, mix, put } from './bones';
+import type { Bearings } from './car';
 import type { Dye } from './coats';
 import { RUST } from './coats';
 import { hanging, LINKS, ROUND, ROWS, WAIST } from './cloth';
@@ -798,8 +799,8 @@ export class Posture extends Bearing {
     this.sail.wear(what);
   }
 
-  override follow(one: Someone, between: number, now: number): void {
-    super.follow(one, between, now);
+  override follow(one: Someone, between: number, now: number, car?: Bearings): void {
+    super.follow(one, between, now, car);
     this.flesh.fit(this);
     this.sail.fit(this);
   }

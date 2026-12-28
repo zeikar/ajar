@@ -11,6 +11,8 @@ export interface Box {
   throws?: Throw;
   /** Nothing to bump into: light, or a rug. It holds nobody up and stops nobody. */
   bare?: true;
+  /** An upright cylinder that fills it, for whoever bumps into it. */
+  round?: true;
 }
 
 /**
@@ -55,6 +57,8 @@ export interface World {
   outlook?: World;
   /** What can be picked up in it, and where that is at first. From then on it is wherever it was put. */
   things?: readonly (Thing & Place)[];
+  /** Where your car belongs. */
+  parking?: Place;
   solids: readonly Box[];
   doorways: readonly Doorway[];
 }
@@ -134,4 +138,26 @@ export function entry({ min, max }: Box, a: Vec, b: Vec, clear = 0): number | nu
     to = Math.min(to, Math.max(low / long, high / long));
   }
   return from < to ? from : null;
+}
+
+const clamp = (x: number, low: number, high: number): number => Math.min(high, Math.max(low, x));
+
+/** The way out of a box for an upright cylinder, seen from above: how deep it is in, and which way is out. */
+export function overlap({ min, max, round }: Box, x: number, z: number, radius: number): { depth: number; out: [number, number] } | null {
+  const middle = [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2] as const;
+  const more = round ? (max[0] - min[0]) / 2 : 0;
+  const dx = x - (round ? middle[0] : clamp(x, min[0], max[0]));
+  const dz = z - (round ? middle[1] : clamp(z, min[2], max[2]));
+  const far = Math.hypot(dx, dz);
+  if (far >= radius + more) return null;
+  if (far > 0) return { depth: radius + more - far, out: [dx / far, dz / far] };
+  // The middle itself is inside, so the nearest side is the way out.
+  const sides: [number, [number, number]][] = [
+    [x - min[0], [-1, 0]],
+    [max[0] - x, [1, 0]],
+    [z - min[2], [0, -1]],
+    [max[2] - z, [0, 1]],
+  ];
+  const [near, out] = sides.reduce((a, c) => (c[0] < a[0] ? c : a));
+  return { depth: radius + near, out };
 }

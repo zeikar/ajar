@@ -142,6 +142,8 @@ export const home: World = {
   // Over the railing with a sail, towards the plaza or round the corner.
   rewind: { below: 0, within: [27, 22, 66, 58] },
   things,
+  // On the terrace, with its nose to the room and the door.
+  parking: { at: [52.5, FLOOR, 41.25], yaw: -Math.PI / 2 },
   doorways: [homeDoorway],
   solids: [...room(), ...terrace(), ...house],
 };

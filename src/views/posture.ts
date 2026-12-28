@@ -1,7 +1,12 @@
 import * as THREE from 'three';
+import { CAR } from '../sim/car';
 import type { Someone } from '../sim/someone';
+import { BODY } from '../sim/someone';
 import type { World } from '../sim/world';
 import { EARTH, minus, turn } from '../sim/world';
+import { HELM } from './bodywork';
+import type { Bearings } from './car';
+import { HELD } from './car';
 import { BONE, EACH, ease, JOINT, LIMB, limb, mix } from './bones';
 import { Coat, Tail } from './cloth';
 
@@ -14,6 +19,7 @@ const soon = (dt: number, rate: number): number => 1 - exp(-dt * rate);
 const [THIGH, SHIN] = [JOINT.hip[1] - JOINT.knee[1], JOINT.knee[1] - JOINT.ankle[1]];
 /** The longest a leg gets. A straight one would snap. */
 const REACH = (THIGH + SHIN) * 0.997;
+const [UPPER, LOWER] = [JOINT.shoulder[1] - JOINT.elbow[1], JOINT.elbow[1] - JOINT.wrist[1]];
 const SOLE = JOINT.ankle[1];
 /** Where the foot rolls off, behind and before the ankle. */
 const [HEEL, BALL] = [0.05, JOINT.toes[2]];
@@ -22,6 +28,13 @@ const [HEEL, BALL] = [0.05, JOINT.toes[2]];
 const STILL = 0.2;
 /** How far the hips turn away from the look before the feet follow, and how far they turn towards the way of travel. */
 const TWIST = 0.87;
+
+/** Where the feet of whoever sits in the car are, told as their body is if they stood there. */
+const PEDALS = { aside: 0.115, y: 0.33 + BODY.eye - CAR.eye, z: -0.64 };
+/** How far they lean back, and how far round they can look without the car. */
+const [BACK, NECK] = [0.13, 1.45];
+/** From the wrist to what the fingers close on. */
+const GRIP = 0.085;
 
 const vector = (): THREE.Vector3 => new THREE.Vector3();
 const turned = (): THREE.Quaternion => new THREE.Quaternion();
@@ -138,6 +151,8 @@ export class Bearing {
   along = 0;
   /** How far the sail is up. */
   sails = 0;
+  /** How far they sit in a car. */
+  private sits = 0;
   /** How fast the air goes by the sail, as the look sees it. */
   readonly air = vector();
   private wave = 0;
@@ -152,8 +167,8 @@ export class Bearing {
   time = 0;
   private readonly before = vector();
 
-  /** Once for every picture. */
-  follow(one: Someone, between: number, now: number): void {
+  /** Once for every picture. `car` is how the one that they may sit in holds itself. */
+  follow(one: Someone, between: number, now: number, car?: Bearings): void {
     const { body } = one;
     const eye = one.eye(between);
     const v = new THREE.Vector3(...turn(body.velocity, -body.yaw));
@@ -170,6 +185,10 @@ export class Bearing {
     this.last = { now, world: eye.world, at: eye.at, yaw: eye.yaw };
     this.time += dt;
     this.footfall = this.landing = 0;
+
+    if (one.car) return this.ride(one, between, eye.pitch, v, round_, dt, car);
+    if (this.sits === 1) for (const foot of this.feet) foot.lift(0);
+    this.sits = max(0, this.sits - dt / 0.3);
 
     this.pass(moved[0], moved[2], round_);
     this.sails = clamp(this.sails + (body.sailing ? dt : -dt) / 0.4);
@@ -198,10 +217,108 @@ export class Bearing {
     else this.settle(dt, round_);
     this.going = grounded && speed > STILL;
     this.pose(eye.pitch, v, speed, pace, body.waving, heading, dt);
-    this.coat.follow(this.bones, this.legs, v, this.before, this.weight, round_, this.time, dt);
+    this.coat.follow(this.bones, this.legs, v, this.before, this.weight, round_, this.time, dt, this.sits);
     this.tail.follow(this.bones, v, this.before, this.weight, round_, this.time, dt);
     this.before.copy(v);
   }
+
+  /** In a car: the body goes with that and not with the look, and the hands are on what it is steered with. */
+  private ride(one: Someone, between: number, pitch: number, v: THREE.Vector3, round: number, dt: number, springs?: Bearings): void {
+    const car = one.car!;
+    this.sits = min(1, this.sits + dt / 0.35);
+    this.walks = this.flies = this.sails = 0;
+    this.going = this.aloft = false;
+    this.falling = 0;
+    this.weight += (one.body.world.gravity / EARTH - this.weight) * soon(dt, 2.5);
+    this.waves = clamp(this.waves + (one.body.waving ? dt : -dt) / 0.3);
+    this.wave = this.waves ? this.wave + dt : 0;
+    this.lifted = [true, true];
+    this.along = 0;
+    const off = one.seat(between).yaw - one.eye(between).yaw;
+    const yaw = off - Math.round(off / (2 * PI)) * 2 * PI;
+    this.hips = yaw;
+    /** Everything turns about the eyes. */
+    const root = about(turned().setFromAxisAngle(Y, yaw), X, mix(car.before.tilt, car.tilt, between));
+    const place = (x: number, y: number, z: number): THREE.Vector3 => vector().set(x, y - BODY.eye, z).applyQuaternion(root).setY(vector().set(x, y - BODY.eye, z).applyQuaternion(root).y + BODY.eye);
+
+    const pelvis = about(root.clone(), X, BACK * 1.4);
+    const at = place(0, JOINT.pelvis[1] + 0.004, -0.62 * BACK);
+    // The chest turns a little of the way to where they look, and the neck the rest, if it can.
+    const chest = clamp(-yaw, -0.5, 0.5);
+    const spine = about(about(root.clone(), X, BACK), Y, chest * 0.6);
+    const belly = pelvis.clone().slerp(spine, 0.5);
+    this.set(BONE.pelvis, pelvis, at, JOINT.pelvis);
+    const waist = this.from(pelvis, at, JOINT.pelvis, JOINT.belly);
+    this.set(BONE.belly, belly, waist, JOINT.belly);
+    const ribs = this.from(belly, waist, JOINT.belly, JOINT.chest);
+    this.set(BONE.chest, spine, ribs, JOINT.chest);
+    const looks = yaw + chest * 0.6;
+    const skull = about(turned().setFromAxisAngle(Y, looks - clamp(looks, -NECK, NECK)), X, clamp(pitch * 0.85, -0.7, 0.75));
+    const throat = this.from(spine, ribs, JOINT.chest, JOINT.neck);
+    const neck = spine.clone().slerp(skull, 0.5);
+    this.set(BONE.neck, neck, throat, JOINT.neck);
+    this.set(BONE.head, skull, this.from(neck, throat, JOINT.neck, JOINT.head), JOINT.head);
+
+    for (const foot of this.feet) {
+      const { side, out } = foot;
+      foot.down = true;
+      foot.ankle.lerp(place(out * PEDALS.aside, PEDALS.y, PEDALS.z), this.sits === 1 ? 1 : soon(dt, 12));
+      foot.yaw = yaw - out * 0.1;
+      foot.pitch = 0.55;
+      this.leg(foot, pelvis, at);
+      const swings = { swings: 0, runs: 0, leaps: 0, speed: 0, breath: sin(this.time * 1.55), falls: 0 };
+      this.arm(foot, spine, ribs, swings);
+      const grip = this.sits * (side ? 1 - this.waves : 1);
+      if (!grip) continue;
+      // The hands are on both sides of the rim, a little up.
+      const angle = (side ? 0.55 : PI - 0.55) + mix(car.before.steer, car.steer, between) * HELD;
+      const { at: [hx, hy, hz], lean, round: rim } = HELM;
+      const [u, w] = [cos(angle) * rim, sin(angle) * rim];
+      const held = vector().set(hx + u, hy + w * cos(lean) + 0.01, hz - w * sin(lean) + 0.02);
+      // It gives with the springs, and the eyes don't.
+      if (springs) held.applyEuler(new THREE.Euler(springs.nod.at, 0, springs.roll.at)).setY(held.y + springs.lift.at);
+      this.reach(side, spine, ribs, place(held.x, held.y + BODY.eye - CAR.eye, held.z), root, grip);
+    }
+    this.coat.follow(this.bones, this.legs, v.clone().multiplyScalar(0.12), this.before, this.weight, round, this.time, dt, this.sits);
+    this.tail.follow(this.bones, v.clone().multiplyScalar(0.4), this.before, this.weight, round, this.time, dt);
+    // On the way out it starts from there.
+    this.lagging.copy(v);
+    this.before.copy(v).multiplyScalar(0.12);
+  }
+
+  /** Closes a hand on something, with the elbow down and out, by so much of the way. */
+  private reach(side: 0 | 1, spine: THREE.Quaternion, ribs: THREE.Vector3, to: THREE.Vector3, root: THREE.Quaternion, much: number): void {
+    const joint = sided(JOINT.shoulder, side);
+    const shoulder = this.from(spine, ribs, JOINT.chest, joint);
+    const down = vector().set((side * 2 - 1) * 0.55, -1, 0.1).applyQuaternion(root);
+    const [wrist, elbow, front, hand] = [to.clone(), vector(), vector(), vector()];
+    // The wrist is as far before it as the hand is long, and where that is depends on the elbow.
+    for (let i = 0; i < 4; i++) {
+      const way = wrist.clone().sub(shoulder);
+      const far = min((UPPER + LOWER) * 0.995, way.length());
+      way.normalize();
+      front.copy(down).addScaledVector(way, -down.dot(way)).normalize();
+      const share = (UPPER * UPPER + far * far - LOWER * LOWER) / (2 * UPPER * far);
+      elbow.copy(shoulder).addScaledVector(way, UPPER * share).addScaledVector(front, UPPER * sqrt(max(0, 1 - share * share)));
+      wrist.copy(shoulder).addScaledVector(way, far);
+      if (i < 3) wrist.copy(to).addScaledVector(hand.copy(wrist).sub(elbow).normalize(), -GRIP);
+    }
+    front.negate();
+    const [arm, forearm] = [along(shoulder, elbow, front), along(elbow, wrist, front)];
+    const was = this.held[side]!;
+    const upper = was[0].slerp(arm, much);
+    const lower = was[1].slerp(forearm, much);
+    this.set(limb(LIMB.arm, side), upper, shoulder, joint);
+    const bend = this.from(upper, shoulder, joint, sided(JOINT.elbow, side));
+    this.set(limb(LIMB.elbow, side), upper.clone().slerp(lower, 0.5), bend, sided(JOINT.elbow, side));
+    this.set(limb(LIMB.forearm, side), lower, bend, sided(JOINT.elbow, side));
+    const end = this.from(lower, bend, sided(JOINT.elbow, side), sided(JOINT.wrist, side));
+    this.set(limb(LIMB.hand, side), was[2].slerp(lower, much), end, sided(JOINT.wrist, side));
+    this.open[side] *= 1 - much;
+  }
+
+  /** How each arm, forearm and hand is turned, by itself. */
+  private readonly held = [0, 1].map(() => [turned(), turned(), turned()] as const);
 
   /** At the beginning, on both feet. */
   private stand(): void {
@@ -559,10 +676,13 @@ export class Bearing {
     this.set(limb(LIMB.arm, side), arm, shoulder, joint);
     const elbow = this.from(arm, shoulder, joint, sided(JOINT.elbow, side));
     this.set(limb(LIMB.elbow, side), about(arm.clone(), X, bend / 2), elbow, sided(JOINT.elbow, side));
+    const [upper, lower, palm] = this.held[side]!;
+    upper.copy(arm);
     const forearm = about(arm, X, bend);
+    lower.copy(forearm);
     this.set(limb(LIMB.forearm, side), forearm, elbow, sided(JOINT.elbow, side));
     const hand = this.from(forearm, elbow, sided(JOINT.elbow, side), sided(JOINT.wrist, side));
-    this.set(limb(LIMB.hand, side), about(about(forearm, X, wrist), Y, out * twist), hand, sided(JOINT.wrist, side));
+    this.set(limb(LIMB.hand, side), palm.copy(about(about(forearm, X, wrist), Y, out * twist)), hand, sided(JOINT.wrist, side));
   }
 
   /** Where a joint is, given how the bone before it is turned and where that begins. */

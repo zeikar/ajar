@@ -88,7 +88,7 @@ export class Coat extends Hanging {
     super(ROUND * ROWS);
   }
 
-  follow(bones: Float32Array, legs: readonly Float32Array[], v: THREE.Vector3, before: THREE.Vector3, weight: number, round: number, time: number, dt: number): void {
+  follow(bones: Float32Array, legs: readonly Float32Array[], v: THREE.Vector3, before: THREE.Vector3, weight: number, round: number, time: number, dt: number, sits = 0): void {
     const { points, goals, speeds } = this;
     const free = max(0, 1 - weight);
     const [wx, wy, wz] = felt(v);
@@ -102,6 +102,11 @@ export class Coat extends Hanging {
       put(bones, BONE.belly, place, goals, i * 3);
       const share = min(1, down * 2.5);
       put(bones, BONE.pelvis, place, one, 0);
+      // Of whoever sits it lies on the legs.
+      if (sits) {
+        put(bones, limb(LIMB.thigh, x < 0 ? 0 : 1), place, two, 0);
+        for (let k = 0; k < 3; k++) one[k] = mix(one[k]!, two[k]!, sits);
+      }
       for (let k = 0; k < 3; k++) goals[i * 3 + k] = mix(goals[i * 3 + k]!, one[k]!, share);
     }
     this.run(dt, round, knock(v, before, 0.5), () => points.set(goals), (t) => {
@@ -174,6 +179,7 @@ export class Coat extends Hanging {
   }
 }
 const one = new Float32Array(3);
+const two = new Float32Array(3);
 const head = new Float32Array(3);
 /** The shoulder, elbow and wrist on the side that the scarf hangs on. */
 const arm = [new Float32Array(3), new Float32Array(3), new Float32Array(3)] as const;
