@@ -9,10 +9,10 @@ import { Triangles } from './boxes';
 
 // What only the picture has: nobody can bump into it, so nobody may get there. Cliffs see to it, or `World.rewind`.
 
-const between = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const between = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** A box without a bottom, since nobody sees one from the terrace unless it hangs overhead. */
-function block(to: Triangles, { min: a, max: b }: Pick<Box, 'min' | 'max'>): void {
+/** A box as it is. */
+export function block(to: Triangles, { min: a, max: b }: Pick<Box, 'min' | 'max'>): void {
   const quad = (p: Vec, q: Vec, r: Vec, s: Vec): void => (to.add(p, q, r), to.add(p, r, s));
   quad([a[0], a[1], b[2]], [b[0], a[1], b[2]], [b[0], b[1], b[2]], [a[0], b[1], b[2]]);
   quad([b[0], a[1], a[2]], [a[0], a[1], a[2]], [a[0], b[1], a[2]], [b[0], b[1], a[2]]);
@@ -79,75 +79,6 @@ export function beacon(): THREE.Mesh {
   // After the sky, which knows nothing of how far off things are, and before all else that lets something through.
   mesh.renderOrder = -1;
   return mesh;
-}
-
-/** Where every tower's foot is. The haze hides it. */
-const FOOT = -90;
-
-/** The city round the terrace: towers in steps, with gardens on them, and bridges between. */
-export function city(): { towers: THREE.BufferGeometry; gardens: THREE.BufferGeometry; bridges: THREE.BufferGeometry } {
-  const [stone, green, spans] = [new Triangles(), new Triangles(), new Triangles()];
-  const tower = (x: number, z: number, wide: number, high: number): void => {
-    const steps = 3 + Math.floor(shaken(x, z, 1) * 3);
-    let [w, d, from] = [wide, wide * between(0.7, 1.2, shaken(x, z, 2)), FOOT];
-    let [mx, mz] = [x, z];
-    for (let i = 0; i < steps; i++) {
-      const to = i === steps - 1 ? high : between(from, high, between(0.4, 0.75, shaken(x, z, 3 + i)));
-      block(stone, { min: [mx - w / 2, from, mz - d / 2], max: [mx + w / 2, to, mz + d / 2] });
-      // Piers on the corners go a little higher, and stand out.
-      const pier = Math.max(1.2, w * 0.09);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const [cx, cz] = [mx + (sx * w) / 2, mz + (sz * d) / 2];
-        block(stone, { min: [cx - pier / 2, from, cz - pier / 2], max: [cx + pier / 2, to + pier * 1.4, cz + pier / 2] });
-      }
-      if (i < steps - 1 && shaken(x, z, 20 + i) > 0.35) block(green, { min: [mx - w * 0.46, to, mz - d * 0.46], max: [mx + w * 0.46, to + 1.6, mz + d * 0.46] });
-      const [nw, nd] = [w * between(0.55, 0.82, shaken(x, z, 30 + i)), d * between(0.55, 0.82, shaken(x, z, 40 + i))];
-      mx += ((w - nw) / 2) * (shaken(x, z, 50 + i) - 0.5);
-      mz += ((d - nd) / 2) * (shaken(x, z, 60 + i) - 0.5);
-      [w, d, from] = [nw, nd, to];
-    }
-  };
-  // In rings, the nearest ones lower than they are far, and the way past the door left open.
-  for (const [ring, [far, count, low, high]] of ([[62, 11, -8, 40], [105, 15, 5, 95], [170, 22, 10, 150], [270, 30, 10, 190], [410, 40, 0, 230]] as const).entries()) {
-    for (let i = 0; i < count; i++) {
-      const round = ((i + 0.6 * (shaken(ring, i, 1) - 0.5)) / count) * 2 * Math.PI;
-      const off = far * between(0.88, 1.14, shaken(ring, i, 2));
-      const [x, z] = [Math.sin(round) * off, -Math.cos(round) * off];
-      // How far to the side of the way ahead.
-      const aside = Math.abs(Math.atan2(x, -z));
-      if (aside < 0.3 && ring < 3) continue;
-      const top = between(low, high, shaken(ring, i, 3) ** 1.4);
-      tower(x, z, between(0.13, 0.22, shaken(ring, i, 4)) * far ** 0.86 + 4, aside < 0.36 ? Math.min(top, 14) : top);
-    }
-  }
-  for (const [x0, x1, z, y] of [[-150, -34, -52, 16], [36, 160, -64, 24], [-130, -40, 66, 10], [30, 150, 58, 20]] as const) bridge(spans, x0, x1, z, y);
-  return { towers: stone.geometry(), gardens: green.geometry(), bridges: spans.geometry() };
-}
-
-/** A deck on round arches, along x. */
-function bridge(to: Triangles, x0: number, x1: number, z: number, y: number): void {
-  const [half, bay, thick] = [2.6, 22, 1.4];
-  block(to, { min: [x0, y - thick, z - half], max: [x1, y, z + half] });
-  for (const s of [-1, 1]) block(to, { min: [x0, y, z + s * half - 0.3], max: [x1, y + 1.3, z + s * half + 0.3] });
-  for (let x = x0; x < x1; x += bay) {
-    block(to, { min: [x - 1.5, FOOT, z - half * 0.8], max: [x + 1.5, y - thick, z + half * 0.8] });
-    const [r, mid, top] = [bay / 2 - 1.5, x + bay / 2, y - thick];
-    if (mid + r > x1) break;
-    const N = 12;
-    for (let i = 0; i < N; i++) {
-      const [a, b] = [(i / N) * Math.PI, ((i + 1) / N) * Math.PI];
-      const [xa, ya, xb, yb] = [mid - Math.cos(a) * r, top - 0.8 - r + Math.sin(a) * r, mid - Math.cos(b) * r, top - 0.8 - r + Math.sin(b) * r];
-      for (const s of [-1, 1]) {
-        const w = z + s * half * 0.8;
-        const [p, q, u, v]: Vec[] = [[xa, ya, w], [xb, yb, w], [xb, top, w], [xa, top, w]];
-        if (s > 0) (to.add(p!, q!, u!), to.add(p!, u!, v!));
-        else (to.add(u!, q!, p!), to.add(v!, u!, p!));
-      }
-      const [n, f] = [z + half * 0.8, z - half * 0.8];
-      to.add([xa, ya, n], [xa, ya, f], [xb, yb, f]);
-      to.add([xa, ya, n], [xb, yb, f], [xb, yb, n]);
-    }
-  }
 }
 
 /** A branch that bends and gets thinner: `via` is where it would like to go, `to` where it ends. */

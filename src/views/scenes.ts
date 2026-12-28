@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import type { Door, Passage, Pose } from '../sim/door';
 import { carry, FRAME, frame, LEAF, OPENING, seenFrom } from '../sim/door';
+import type { Kept } from '../sim/things';
+import { boxesAt, foot } from '../sim/things';
 import type { Box, Doorway, Stuff, World } from '../sim/world';
 import { turn } from '../sim/world';
 import { LIGHTS, skyBall, stars } from './air';
 import { boxesShape } from './boxes';
-import { beacon, blocks, city, crags, islands, mist, motes, outlines, skyline, trees, water } from './scenery';
+import { city } from './city';
+import { decor } from './decor';
+import { furniture } from './furniture';
+import { beacon, blocks, crags, islands, mist, motes, outlines, skyline, trees, water } from './scenery';
 import type { Posture } from './figure';
 import { Figure } from './figure';
 import type { Look, Setting } from './surfaces';
@@ -46,7 +51,7 @@ function blind(): THREE.Mesh {
 }
 
 /** What is drawn in another way than as the boxes that stand for it. */
-const drawnApart: readonly Stuff[] = ['bark', 'leaves', 'tower'];
+const drawnApart: readonly Stuff[] = ['bark', 'leaves', 'tower', 'block', 'thing'];
 /** How near the sill, in metres, somebody stands who may still reach over it, with a leg or the hem of a coat. */
 const OVER = 1.5;
 /** The mist at a door, by the world it is in and the one behind. */
@@ -55,6 +60,8 @@ const mists: Record<string, THREE.Color> = {
   'low plaza': new THREE.Color(0.30, 0.36, 0.52),
   'plaza neon': new THREE.Color(1, 0.42, 0.78),
   'neon plaza': new THREE.Color(0.42, 0.12, 0.34),
+  'plaza home': new THREE.Color(1, 0.78, 0.5),
+  'home plaza': new THREE.Color(1, 0.86, 0.7),
 };
 
 /** Sun or moon, with a shadow that covers so many metres each way round the middle. */
@@ -84,10 +91,14 @@ export class WorldScene {
   private readonly ground: THREE.Object3D[] = [];
   private readonly masks = new Map<Doorway, { hole: THREE.Mesh; blind: THREE.Mesh }>();
   private readonly leaves: { door: Door; hinge: THREE.Group }[] = [];
-  private readonly people: { figure: Figure; cut: THREE.Plane }[] = [];
+  private readonly things = new Map<string, THREE.Group>();
+  private readonly people: { figure: Figure; cut: THREE.Plane; near: boolean }[] = [];
+  /** What is left out of a picture that it isn't in, and the room it takes. */
+  private readonly pieces: { object: THREE.Object3D; box: THREE.Box3 }[] = [];
   private shaded = false;
-  /** Whether somebody has moved since the shadows were drawn. */
+  /** Whether somebody has moved since the shadows were drawn, and whether somebody has out in the outlook, which doesn't show through a door. */
   private moved = false;
+  private stirred = false;
 
   constructor(private readonly world: World, private readonly ways: readonly Passage[], people: number, renderer: THREE.WebGLRenderer) {
     const { name } = world;
@@ -103,8 +114,10 @@ export class WorldScene {
       beamColour: { value: [] },
       leaf: { value: [] },
       opening: { value: new THREE.Vector2(OPENING.width, OPENING.height) },
+      lie: { value: (world.things ?? []).map(() => new THREE.Vector4()) },
+      foot: { value: (world.things ?? []).map(() => 0) },
     };
-    this.polished = world.solids.some((b) => b.of === 'paving' || b.of === 'glass');
+    this.polished = world.solids.some((b) => b.of === 'paving' || b.of === 'glass' || b.of === 'wood');
     const ball = skyBall(name, this.setting.time);
     this.sky.add(ball);
     this.light(renderer, ball);
@@ -112,13 +125,13 @@ export class WorldScene {
     if (name === 'neon') this.sky.add(stars(0.3), beacon());
     this.scene.add(this.sky);
 
-    const boxes = [...world.solids, ...world.doorways.flatMap(frame)].filter((b) => !drawnApart.includes(b.of));
-    const rocks = crags(boxes, world.doorways[0]!.at);
-    for (const of of new Set(boxes.map((b) => b.of))) {
-      const mesh = this.add(of, boxesShape(of, boxes, of === 'rock' || of === 'ledge' || of === 'cliff' ? rocks : undefined));
-      if (of === 'paving' || of === 'pool' || of === 'light' || of === 'glass') this.ground.push(mesh);
-    }
-    if (name === 'plaza') this.furnish(world.solids);
+    this.raise(world);
+    if (name === 'plaza') {
+      this.scene.add(...light('plaza', 27, [0, 0, 4]));
+      this.furnish(world);
+      // And from there you see where you live.
+      for (const { world: beyond } of ways) if (beyond.outlook === world) this.showHome(beyond);
+    } else if (name === 'home') this.settle(world.outlook!);
     else if (name === 'neon') this.build(world.solids.filter((b) => b.of === 'tower'));
     else {
       this.scene.add(...light(name, 50, [-2, -3, 2]));
@@ -133,13 +146,70 @@ export class WorldScene {
     this.scene.traverse((o) => (o.frustumCulled = false));
   }
 
-  private furnish(solids: readonly Box[]): void {
-    const { towers, gardens, bridges } = city();
-    this.scene.add(...light('plaza', 27, [0, 0, 4]));
-    for (const mesh of [this.add('city', towers), this.add('hedge', gardens), this.add('marble', bridges)]) mesh.castShadow = mesh.receiveShadow = false;
+  /** Everything solid in a world, but for what is drawn apart. */
+  private raise(world: World): void {
+    const boxes = [...world.solids, ...world.doorways.flatMap(frame)].filter((b) => !drawnApart.includes(b.of));
+    const rocks = crags(boxes, world.doorways[0]!.at);
+    for (const of of new Set(boxes.map((b) => b.of))) {
+      const mesh = this.add(of, boxesShape(of, boxes, of === 'rock' || of === 'ledge' || of === 'cliff' ? rocks : undefined));
+      if (of === 'paving' || of === 'pool' || of === 'light' || of === 'glass' || of === 'wood') this.ground.push(mesh);
+      if (of === 'pane') mesh.castShadow = false;
+    }
+  }
+
+  /** Your place, with the plaza as it is seen from there. */
+  private settle(outlook: World): void {
+    // Wide enough for the shadows on the plaza.
+    this.scene.add(...light('home', 46, [24, 4, 18]));
+    this.raise(outlook);
+    this.furnish(outlook);
+    this.plant(this.world);
+    // Its doors, from so far away that only their light shows.
+    for (const { at: [x, y, z] } of outlook.doorways) this.add('light', new THREE.PlaneGeometry(OPENING.width, OPENING.height).translate(x, y + OPENING.height / 2, z));
+    this.dress(this.world, this.scene);
+  }
+
+  /** Your place from outside, with everything where you put it. */
+  private showHome(home: World): void {
+    this.raise(home);
+    this.plant(home);
+    const all = new THREE.Group();
+    this.scene.add(all);
+    this.dress(home, all);
+    // Too far off for a shadow.
+    all.traverse((o) => (o.castShadow = false));
+    const box = new THREE.Box3();
+    for (const { of, min, max } of home.solids) if (of !== 'block') box.expandByPoint(new THREE.Vector3(...min)).expandByPoint(new THREE.Vector3(...max));
+    this.pieces.push({ object: all, box });
+  }
+
+  private dress(home: World, to: THREE.Object3D): void {
+    for (const { look, shape } of decor()) this.add(look, shape, to);
+    for (const thing of home.things!) {
+      const group = new THREE.Group();
+      for (const { look, shape } of furniture(thing)) this.add(look, shape, group);
+      this.things.set(thing.name, group);
+      to.add(group);
+    }
+  }
+
+  private plant({ solids }: World): void {
     const { wood, leaves } = trees(solids.filter((b) => b.of === 'bark'));
     this.add('bark', wood);
     this.add('leaves', leaves);
+  }
+
+  /** The city, and what grows and flows on the plaza. */
+  private furnish(world: World): void {
+    const { solids } = world;
+    for (const { look, shape } of city()) {
+      const mesh = this.add(look, shape);
+      mesh.castShadow = mesh.receiveShadow = false;
+      // Before the panes of your window, which hide what is painted after them.
+      if (look === 'balustrade') mesh.renderOrder = -1;
+      if (shape.boundingBox) this.pieces.push({ object: mesh, box: shape.boundingBox });
+    }
+    this.plant(world);
     for (const pool of solids.filter((b) => b.of === 'pool')) {
       const mesh = this.add('water', water(pool));
       mesh.castShadow = false;
@@ -167,7 +237,7 @@ export class WorldScene {
     disc.value = 0;
     alone.add(ball);
     this.scene.environment = from.fromScene(alone, 0.02, 1, 1000).texture;
-    this.scene.environmentIntensity = { plaza: 0.8, low: 0.75, neon: 1 }[this.world.name];
+    this.scene.environmentIntensity = { plaza: 0.8, low: 0.75, neon: 1, home: 0.8 }[this.world.name];
     disc.value = 1;
     this.sky.add(ball);
     from.dispose();
@@ -197,7 +267,8 @@ export class WorldScene {
     this.scene.add(side);
 
     // The other world's light, told as this side of the door would.
-    const { towards, colour, strength, through } = LIGHTS[beyond.name];
+    const { through, out, ...light } = LIGHTS[beyond.name];
+    const { towards, colour, strength } = out ?? light;
     const round = there.yaw - here.yaw + Math.PI;
     const from = turn(towards.toArray(), -round);
     this.setting.toDoor.value.push(side.matrixWorld.clone().invert());
@@ -223,29 +294,33 @@ export class WorldScene {
       return looks.get(of)!;
     });
     figure.lookOut(false);
-    this.people.push({ figure, cut });
+    this.people.push({ figure, cut, near: false });
     this.scene.add(figure.object);
   }
 
   /** Where somebody stands as this world tells it, or null if nothing of them is in it. Whoever is in a doorway is in both worlds, and each shows them as far as the sill. */
-  private standing(feet: Pose): { at: Pose; sill: Doorway | null } | null {
+  private standing(feet: Pose): { at: Pose; sill: Doorway | null; near: boolean } | null {
     const reaches = (doorway: Doorway): boolean => {
       const [x, , z] = seenFrom(doorway, feet.at);
       // Not whoever is behind the door in the same world.
       return Math.abs(x) < OPENING.width / 2 && z > -0.3 && z < OVER;
     };
-    if (feet.world === this.world) return { at: feet, sill: this.world.doorways.find(reaches) ?? null };
+    if (feet.world === this.world) return { at: feet, sill: this.world.doorways.find(reaches) ?? null, near: true };
     const way = this.ways.find(({ world, there }) => world === feet.world && reaches(there));
-    return way ? { at: carry({ ...way, here: way.there, there: way.here, world: this.world }, feet), sill: way.here } : null;
+    if (way) return { at: carry({ ...way, here: way.there, there: way.here, world: this.world }, feet), sill: way.here, near: true };
+    return feet.world === this.world.outlook ? { at: feet, sill: feet.world.doorways.find(reaches) ?? null, near: false } : null;
   }
 
   /** Before each picture: where everybody is, you first. */
   place(people: readonly { feet: Pose; posture: Posture }[]): void {
     for (const [i, { feet, posture }] of people.entries()) {
-      const { figure, cut } = this.people[i]!;
+      const one = this.people[i]!;
+      const { figure, cut } = one;
       const { object } = figure;
       const here = this.standing(feet);
-      if (object.visible || here) this.moved = true;
+      if (one.near || here?.near) this.moved = true;
+      else if (object.visible || here) this.stirred = true;
+      one.near = here?.near ?? false;
       // The first time everybody is drawn everywhere, if only far below everything, so that nothing is left to load.
       object.visible = here !== null || !this.shaded;
       object.position.set(...(here?.at.at ?? [0, -1e3, 0]));
@@ -257,16 +332,40 @@ export class WorldScene {
     }
   }
 
+  /** Before each picture as well: where things are. They take a moment to get there, `share` of the way in this picture, and hang in the air a little while somebody has them. */
+  arrange(things: readonly Kept[], share: number): void {
+    const here = things.filter((t) => this.things.has(t.name));
+    for (const [i, thing] of here.entries()) {
+      const { at: [x, y, z], yaw, by } = thing;
+      const group = this.things.get(thing.name)!;
+      const to = new THREE.Vector3(x, y + (by ? 0.05 : 0), z);
+      const round = Math.atan2(Math.sin(yaw - group.rotation.y), Math.cos(yaw - group.rotation.y));
+      if (group.position.equals(to) && round === 0) continue;
+      if (thing.world === this.world) this.moved = true;
+      group.position.lerp(to, share);
+      group.rotation.y += round * share;
+      if (group.position.distanceTo(to) + Math.abs(round) < 0.002 || !this.shaded) {
+        group.position.copy(to);
+        group.rotation.y = yaw;
+      }
+      if (thing.world !== this.world) continue;
+      const [x0, z0, x1, z1] = foot(boxesAt(thing, { at: group.position.toArray(), yaw }));
+      this.setting.lie.value[i]!.set((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2);
+      this.setting.foot.value[i] = group.position.y;
+    }
+  }
+
   /** Whether the picture is seen out of your own head, which hides that and nothing else: its shadow stays. */
   lookOut(own: boolean): void {
     this.people[0]!.figure.lookOut(own);
   }
 
-  /** Before each picture: what time it is, where the eye is, and how far the doors are open. Says whether the shadows have to be drawn anew. */
-  ready(time: number, eye: THREE.Vector3, angleOf: (door: Door) => number): boolean {
-    let moved = !this.shaded || this.moved;
+  /** Before each picture: what time it is, where the eye is and whether it is in this world itself, and how far the doors are open. Says whether the shadows have to be drawn anew. */
+  ready(time: number, eye: THREE.Vector3, inside: boolean, angleOf: (door: Door) => number): boolean {
+    let moved = !this.shaded || this.moved || (inside && this.stirred);
     this.shaded = true;
     this.moved = false;
+    if (inside) this.stirred = false;
     this.setting.time.value = time;
     this.sky.position.copy(eye);
     for (const [i, { door, hinge }] of this.leaves.entries()) {
@@ -279,6 +378,11 @@ export class WorldScene {
       this.setting.leaf.value[i]!.set((-s * OPENING.width) / 2, s * FRAME.depth, s * Math.cos(angle) * OPENING.width, s * Math.sin(angle) * OPENING.width);
     }
     return moved;
+  }
+
+  /** Before each picture as well: leaves out what is out of sight, or all of it below that height. */
+  sift(sight: THREE.Frustum, above: number): void {
+    for (const { object, box } of this.pieces) object.visible = box.max.y > above && sight.intersectsBox(box);
   }
 
   /** What the polished floor shows, and the size of the picture it is part of. Without one, the ground is left out. */

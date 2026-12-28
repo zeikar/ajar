@@ -12,13 +12,14 @@ const keys = {
   jump: ['Space'],
   sail: ['KeyE'],
   wave: ['KeyF'],
+  use: ['KeyG'],
 };
 
 /** Keyboard and mouse. The mouse turns the head while the page has hold of it, or else while a button is down. */
 export class Keyboard implements Mind {
   private readonly held = new Set<string>();
-  /** A tap can be over before the next step asks. */
-  private tapped = false;
+  /** Taps, which can be over before the next step asks. */
+  private readonly tapped = new Set<string>();
   private left = 0;
   private up = 0;
 
@@ -26,7 +27,7 @@ export class Keyboard implements Mind {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-      if (keys.jump.includes(e.code) && !e.repeat) this.tapped = true;
+      if (!e.repeat) this.tapped.add(e.code);
       this.held.add(e.code);
     });
     addEventListener('keyup', (e) => {
@@ -45,14 +46,15 @@ export class Keyboard implements Mind {
 
   think(): Intent {
     const down = (name: keyof typeof keys): boolean => keys[name].some((k) => this.held.has(k));
-    const jump = this.tapped || down('jump');
-    this.tapped = false;
+    const [jump, use] = (['jump', 'use'] as const).map((name) => down(name) || keys[name].some((k) => this.tapped.has(k))) as [boolean, boolean];
+    this.tapped.clear();
     return {
       walk: { right: Number(down('right')) - Number(down('left')), ahead: Number(down('ahead')) - Number(down('back')) },
       look: { left: 0, up: 0 },
       jump,
       wave: down('wave'),
       sail: down('sail'),
+      use,
     };
   }
 

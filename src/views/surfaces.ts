@@ -2,11 +2,17 @@ import * as THREE from 'three';
 import { FRAME } from '../sim/door';
 import type { Stuff, World } from '../sim/world';
 import { air, NOISE } from './air';
+import type { Urban } from './masonry';
+import { extras, urban } from './masonry';
+import { room } from './room';
 
 /** Everything there is a look for: what the simulation's boxes are made of, and what only the picture has. */
-export type Look = Stuff | 'city' | 'hedge' | 'water' | Worn;
+export type Look = Stuff | Urban | 'water' | Homely | Worn;
 /** What people consist of. The colours are those of the shape, which says for every corner what it is part of and how much shade there is. */
 type Worn = 'cloth' | 'leather' | 'flesh' | 'sail';
+/** What things at home consist of, with the colour of their shape as well. That of `timber` is the way the grain runs, as long as it is light, and that of `leaf` how light it is and where on the leaf, across and along. */
+type Homely = 'fabric' | 'knit' | 'timber' | 'paper' | 'leaf';
+const homely = (look: Look): look is Homely => ['fabric', 'knit', 'timber', 'paper', 'leaf'].includes(look);
 const worn = (look: Look): look is Worn => look === 'cloth' || look === 'leather' || look === 'flesh' || look === 'sail';
 
 /** What the shaders of one world share. */
@@ -26,6 +32,9 @@ export interface Setting {
   /** The leaf from above, as the doorway sees it: its hinge, and from there to its edge. */
   leaf: THREE.IUniform<THREE.Vector4[]>;
   opening: THREE.IUniform<THREE.Vector2>;
+  /** What stands about in the room, see `room`. */
+  lie: THREE.IUniform<THREE.Vector4[]>;
+  foot: THREE.IUniform<number[]>;
 }
 
 /**
@@ -97,7 +106,7 @@ const skins: Record<Look, string> = {
   s.colour = vec3(0.9);
   s.rough = 0.3;
   // As the light is that falls out of the door it leads to.
-  s.glow = (p.x < 0.0 ? vec3(0.16, 0.42, 1.0) : vec3(1.0, 0.07, 0.46)) * (2.0 + 0.7 * sin(p.z * 0.9 + time * 1.6));`,
+  s.glow = (p.x < 0.0 ? vec3(0.16, 0.42, 1.0) : p.x < 3.9 ? vec3(1.0, 0.07, 0.46) : vec3(1.0, 0.50, 0.14)) * (2.0 + 0.7 * sin(p.z * 0.9 + time * 1.6));`,
   pool: /* glsl */ `
   float joint = max(line(p.x, 0.25, 0.012), line(p.z, 0.25, 0.012));
   s.colour = mix(vec3(0.10, 0.42, 0.46), vec3(0.16, 0.56, 0.58), hash(floor(p / 0.25))) * (1.0 - 0.4 * joint);
@@ -124,20 +133,7 @@ const skins: Record<Look, string> = {
   rock: 'rock(s, p, n, vec3(0.30, 0.34, 0.44));',
   ledge: 'rock(s, p, n, vec3(0.36, 0.32, 0.46));',
   cliff: 'rock(s, p, n, vec3(0.22, 0.26, 0.36));',
-  // Towers: ribs of stone with a strip of glass between them, floor by floor. Far away both are thinner than a pixel, and their mean is left.
-  city: /* glsl */ `
-  float along = abs(n.x) > 0.5 ? p.z : p.x;
-  float pixel = max(fwidth(along), fwidth(p.y));
-  float far = smoothstep(0.8, 2.4, pixel);
-  float glass = (1.0 - line(along, 3.0, 1.3)) * (1.0 - line(p.y, 4.4, 0.7));
-  glass = mix(glass, 0.46, far) * step(abs(n.y), 0.5);
-  float band = line(p.y - 11.0, 24.0, 0.7) * step(abs(n.y), 0.5);
-  float room = hash(vec3(floor(along / 3.0), floor(p.y / 4.4), floor(dot(p, abs(n)))));
-  s.colour = mix(vec3(0.66, 0.55, 0.47), vec3(0.24, 0.29, 0.37), glass);
-  s.colour = mix(s.colour, vec3(1.0, 0.66, 0.30), band);
-  s.metal = band * 0.8;
-  s.rough = mix(0.75, 0.16, glass * (1.0 - far));
-  s.glow = vec3(1.0, 0.62, 0.28) * glass * step(0.93, room) * (1.0 - far) * 0.45;`,
+  ...urban,
   // Black and wet, in plates.
   glass: /* glsl */ `
   float joint = max(line(p.x, 2.0, 0.02), line(p.z, 2.0, 0.02));
@@ -174,9 +170,62 @@ const skins: Record<Look, string> = {
   s.glow = lamp * window * on * side * (0.7 + 0.9 * hash(vec3(group, face + 3.5)));
   // The streets shine up at them.
   s.glow += vec3(0.30, 0.012, 0.16) * exp(-max(0.0, p.y + 24.0) / 13.0) * side;`,
-  hedge: /* glsl */ `
-  s.colour = mix(vec3(0.08, 0.20, 0.04), vec3(0.28, 0.42, 0.09), fbm(p * 1.1));
+  wood: /* glsl */ `
+  // Planks along x, each cut somewhere else.
+  float row = floor(p.z / 0.16), shift = hash(vec3(row, 1.0, 2.0)) * 2.4;
+  float plank = hash(vec3(row, floor((p.x + shift) / 2.4), 5.0));
+  float joint = max(line(p.z, 0.16, 0.004), line(p.x + shift, 2.4, 0.004));
+  float grain = fbm(vec3(p.x * 1.6 + plank * 30.0, p.y * 9.0, p.z * 26.0));
+  s.colour = mix(vec3(0.30, 0.15, 0.065), vec3(0.50, 0.28, 0.13), 0.65 * grain + 0.35 * plank) * (1.0 - 0.6 * joint);
+  s.rough = 0.34 + 0.25 * grain + 0.3 * joint;`,
+  plaster: /* glsl */ `
+  s.colour = vec3(0.80, 0.73, 0.65) * (0.97 + 0.05 * fbm(p * 2.0));
   s.rough = 0.9;`,
+  pane: /* glsl */ `
+  s.colour = vec3(0.35, 0.45, 0.45);
+  s.rough = 0.04;`,
+  // Never drawn as they are.
+  block: '',
+  thing: '',
+  // Linen, close up.
+  fabric: /* glsl */ `
+  float pixel = length(fwidth(p));
+  s.colour = vec3(0.95 + 0.10 * fbm(p * 4.0));
+  s.colour *= 1.0 + 0.10 * (noise(p * vec3(170.0, 14.0, 170.0)) + noise(p * vec3(14.0, 170.0, 14.0)) - 1.0) * smoothstep(0.008, 0.002, pixel);
+  s.colour *= 1.0 + 0.26 * (noise(p * vec3(620.0, 80.0, 620.0)) + noise(p * vec3(80.0, 620.0, 80.0)) - 1.0) * smoothstep(0.003, 0.0006, pixel);
+  s.rough = 0.92;`,
+  // Thick wool, in loops.
+  knit: /* glsl */ `
+  float e = 0.001, near = smoothstep(0.007, 0.0015, length(fwidth(p)));
+  vec3 q = askew * p * 125.0;
+  float h = noise(q);
+  s.colour = vec3(0.92 + 0.14 * fbm(p * 3.0)) * (1.0 + 0.55 * (h - 0.5) * near) * (1.0 + 0.30 * (noise(askew * p * 48.0) - 0.5) * smoothstep(0.02, 0.005, length(fwidth(p))));
+  s.bump = (vec3(noise(q + askew[0] * e * 125.0), noise(q + askew[1] * e * 125.0), noise(q + askew[2] * e * 125.0)) - h) / e * 0.004 * near;
+  s.rough = 0.97;`,
+  timber: /* glsl */ `
+  float shade = length(vColor.rgb), pixel = length(fwidth(p));
+  vec3 way = vColor.rgb / shade;
+  float along = dot(p, way);
+  vec3 q = (p - way * along) * 58.0 + way * along * 2.6 + shade * 50.0;
+  // Where it is cut across there is less to see.
+  float grain = mix(fbm(q), 0.4, 0.65 * abs(dot(n, way)));
+  // Pores, much finer than the grain.
+  float pores = noise(q * vec3(7.0) - way * along * 9.0);
+  s.colour = mix(vec3(0.22, 0.103, 0.041), vec3(0.41, 0.215, 0.092), smoothstep(0.15, 0.85, grain)) * shade;
+  s.colour *= 1.0 - 0.22 * smoothstep(0.55, 0.85, pores) * smoothstep(0.004, 0.001, pixel);
+  s.rough = 0.42 + 0.2 * grain;`,
+  // The sides of a lantern and of a pile of pages. Whatever its colour has above 1 shines.
+  paper: /* glsl */ `
+  s.colour = min(vec3(1.0), 1.0 / vColor.rgb) * (0.96 + 0.08 * noise(p * vec3(90.0, 900.0, 90.0))) * (1.0 - 0.25 * line(p.y, 0.003, 0.0008) * step(abs(n.y), 0.5));
+  s.glow = max(vec3(0.0), vColor.rgb - 1.0) * (0.92 + 0.16 * fbm(p * vec3(50.0, 160.0, 50.0)));
+  s.rough = 0.9;`,
+  leaf: /* glsl */ `
+  float side = abs(vColor.g * 2.0 - 1.0), pixel = fwidth(side) + 1e-5;
+  float rib = clamp((0.07 * (1.0 - 0.7 * vColor.b) - side) / pixel + 0.5, 0.0, 1.0);
+  float veins_ = line(vColor.b - 0.16 * side, 0.1, 0.012) * (1.0 - 0.6 * side);
+  s.colour = mix(vec3(0.020, 0.070, 0.016), vec3(0.17, 0.33, 0.045), vColor.r) * (0.85 + 0.3 * fbm(p * 9.0));
+  s.colour = mix(s.colour, vec3(0.30, 0.42, 0.12), max(rib * 0.6, veins_ * 0.3));
+  s.rough = 0.40 + 0.15 * rib;`,
   water: /* glsl */ `
   s.colour = vec3(0.02, 0.10, 0.12);
   s.rough = 0.08;`,
@@ -243,6 +292,7 @@ const mirrored = (ripples: string, least: number, blur: number): string => /* gl
 /** What is done to the light once all of it is there. */
 const mirrors: Partial<Record<Look, string>> = {
   paving: mirrored('vec2(0.0)', 0.26, 0.7),
+  wood: mirrored('vec2(0.0)', 0.10, 1.0),
   glass: mirrored('vec2(0.0)', 0.40, 0.45),
   water: mirrored('(vec2(noise(vec3(vHere.xz * 3.0, time * 0.7)), noise(vec3(vHere.zx * 3.0, time * 0.7 + 7.0))) - 0.5) * vec2(0.012, 0.035)', 0.22, 0.2),
   // Thin enough for some of the light to come through from the other side.
@@ -252,22 +302,32 @@ const mirrors: Partial<Record<Look, string>> = {
   float glows = 0.4 * saturate(-dot(geometryNormal, to)) + 0.7 * pow(saturate(-dot(geometryViewDir, to)), 3.0);
   reflectedLight.directDiffuse += directionalLights[0].color * glows * BRDF_Lambert(diffuseColor.rgb);
   #endif`,
+  // So are leaves. What they face is as sunny as what they shade.
+  leaf: `
+  #if NUM_DIR_LIGHTS > 0
+  reflectedLight.directDiffuse += directLight.color * vec3(0.8, 1.0, 0.35) * 0.7 * saturate(-dot(geometryNormal, directLight.direction)) * BRDF_Lambert(diffuseColor.rgb);
+  #endif`,
+  // The sun on a rail would drown half of the picture.
+  gold: 'reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(2.5));',
   flesh: 'reflectedLight.directSpecular *= s.colour.r; reflectedLight.indirectSpecular *= s.colour.r;',
 };
 
 /** What the leaf that hangs in each world is painted with. */
-const paints: Record<World['name'], string> = { plaza: 'vec3(1.0)', low: 'vec3(0.78, 0.15, 0.09)', neon: 'vec3(0.24, 0.045, 0.62)' };
+const paints: Record<World['name'], string> = { plaza: 'vec3(1.0)', home: 'vec3(0.78, 0.44, 0.08)', low: 'vec3(0.78, 0.15, 0.09)', neon: 'vec3(0.24, 0.045, 0.62)' };
 
 /** The look of one stuff in one world. The place that a pattern goes by is the one in the shape itself, so it moves with whatever moves. What people wear bends as well, so there it is the place at rest. */
-export function surface(look: Look, { name: world, forever }: World, setting: Setting): THREE.Material {
+export function surface(look: Look, where: World, setting: Setting): THREE.Material {
+  const { name: world, forever } = where;
+  const [lamp, lit] = room(where);
   // What stands still in a world that goes round has the same pattern again after each round.
   const again = forever && ['glass', 'tower', 'pad'].includes(look);
+  const extra = extras[look];
   const material = new THREE.MeshStandardMaterial({
-    side: look === 'leaves' ? THREE.DoubleSide : THREE.FrontSide,
+    side: look === 'leaves' || look === 'leaf' ? THREE.DoubleSide : THREE.FrontSide,
     // Every leaf brings its own shade.
-    vertexColors: look === 'leaves' || worn(look),
-    transparent: look === 'water',
-    opacity: 0.86,
+    vertexColors: ['leaves', 'city', 'foliage', 'traffic'].includes(look) || homely(look) || worn(look),
+    transparent: look === 'water' || look === 'pane' || look === 'balustrade',
+    opacity: look === 'pane' ? 0.12 : 0.86,
     shadowSide: THREE.DoubleSide,
   });
   material.customProgramCacheKey = () => `${look} ${world}`;
@@ -276,12 +336,13 @@ export function surface(look: Look, { name: world, forever }: World, setting: Se
     const swap = (stage: 'vertexShader' | 'fragmentShader', chunk: string, text: string): void => {
       shader[stage] = shader[stage].replace(`#include <${chunk}>`, text);
     };
-    swap('vertexShader', 'common', `#include <common>\nuniform float time;\nvarying vec3 vHere, vPlace, vOut;${worn(look) ? '\nattribute vec3 rest;' : ''}`);
+    swap('vertexShader', 'common', `#include <common>\nuniform float time;\nvarying vec3 vHere, vPlace, vOut;${worn(look) ? '\nattribute vec3 rest;' : ''}\n${extra?.corner ?? ''}`);
     swap(
       'vertexShader',
       'begin_vertex',
       `#include <begin_vertex>
       ${look === 'leaves' ? 'transformed += 0.02 * sin(time * vec3(1.7, 2.3, 1.3) + position.zxy * 3.0);' : ''}
+      ${extra?.move ?? ''}
       vHere = ${worn(look) ? 'rest' : 'position'}; vOut = normal; vPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
     );
     // Further up, so that a skin can ask for the colour.
@@ -296,7 +357,7 @@ export function surface(look: Look, { name: world, forever }: World, setting: Se
       #define NEON vec3(1.0, 0.07, 0.46)
       uniform float time, level, polish; uniform sampler2D mirror; uniform vec2 size;
       varying vec3 vHere, vPlace, vOut;
-      ${NOISE}${air(world)}${BEAM}${SKIN}${ROCK}
+      ${NOISE}${air(world)}${BEAM}${SKIN}${ROCK}${lamp}${extra?.skin ?? ''}
       Skin skin(vec3 p, vec3 n) {
         Skin s = Skin(vec3(0.5), 0.5, 0.0, vec3(0.0), vec3(0.0));
         ${skins[look]}
@@ -305,7 +366,8 @@ export function surface(look: Look, { name: world, forever }: World, setting: Se
     );
     swap('fragmentShader', 'map_fragment', `vec3 p = vHere;
       ${again ? `p.x = mod(p.x - ${forever.from.toFixed(1)}, ${forever.length.toFixed(1)});` : ''}
-      Skin s = skin(p, normalize(vOut)); diffuseColor.rgb = s.colour;`);
+      Skin s = skin(p, normalize(vOut)); diffuseColor.rgb = s.colour;${look === 'balustrade' ? ' diffuseColor.a = cover;' : ''}`);
+    if (look === 'timber' || look === 'leaf') swap('fragmentShader', 'color_fragment', '');
     swap('fragmentShader', 'roughnessmap_fragment', 'float roughnessFactor = s.rough;');
     swap('fragmentShader', 'metalnessmap_fragment', 'float metalnessFactor = s.metal;');
     // Leaves are lit by the way their tree bulges and not by the way each of them hangs, whichever side is seen.
@@ -323,7 +385,7 @@ export function surface(look: Look, { name: world, forever }: World, setting: Se
         from.color = beamColour[i] * lit; from.direction = (viewMatrix * vec4(beamFrom[i], 0.0)).xyz; from.visible = true;
         RE_Direct(from, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
       }
-      ${mirrors[look] ?? ''}`,
+      ${lit}${mirrors[look] ?? ''}`,
     );
     swap('fragmentShader', 'tonemapping_fragment', 'gl_FragColor.rgb = faded(gl_FragColor.rgb, vPlace);');
   };

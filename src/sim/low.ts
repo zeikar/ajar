@@ -1,4 +1,4 @@
-import { boxAt, OPENING, SEAM } from './door';
+import { SEAM, wallRound } from './door';
 import type { Box, Doorway, World } from './world';
 import { box, EARTH, LAP } from './world';
 
@@ -9,7 +9,6 @@ export const lowDoorway: Doorway = { at: [-14, 0, 0], yaw: Math.PI / 2 };
 const BED = -9;
 /** The top of the block of rock round the door. */
 const TOP = 3.6;
-const HOLE = OPENING.width / 2 + 0.05;
 
 const [WEST, EAST, NORTH, SOUTH] = [-34, 31, -30, 35];
 
@@ -35,10 +34,7 @@ export const low: World = {
   doorways: [lowDoorway],
   solids: [
     // The door stands in a block of rock, hollow behind the opening.
-    boxAt(lowDoorway, 'rock', [-2.2, -0.5, -1.5], [-HOLE, TOP, 0]),
-    boxAt(lowDoorway, 'rock', [HOLE, -0.5, -1.5], [2.2, TOP, 0]),
-    boxAt(lowDoorway, 'rock', [-HOLE - LAP, OPENING.height + 0.05, -1.5], [HOLE + LAP, TOP, 0]),
-    boxAt(lowDoorway, 'rock', [-HOLE - LAP, -0.5, -1.5], [HOLE + LAP, OPENING.height + 0.05 + LAP, -1.3]),
+    ...wallRound(lowDoorway, 'rock', [-2.2, -0.5, -1.5], [2.2, TOP, 0], 1.3),
     // The first island, level for a few steps, then a drop that takes its time.
     box('rock', [-18, BED, -5], [-14, -0.5, 5]),
     box('rock', [-14 - SEAM, BED, -5], [-6.5, 0, 5]),

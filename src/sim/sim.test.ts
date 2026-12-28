@@ -3,6 +3,7 @@ import { Walker, walkTo } from '../minds/walker';
 import { ajar, doors, worlds } from './ajar';
 import type { Pose } from './door';
 import { carry, carryVelocity, FRAME, frame, goesThrough, leafAngle, LEAF, OPENING, placedAt, SEAM, seenFrom } from './door';
+import { home } from './home';
 import { low, lowDoorway } from './low';
 import { neon, SIGHT } from './neon';
 import { leftDoorway as plazaDoorway, plaza } from './plaza';
@@ -37,7 +38,7 @@ it('a walker goes through every door and back, again and again, and its eye neve
   const walker = new Walker();
   const been: World[] = [plaza];
   let eye = sim.eye(1);
-  for (let i = 0; i < 60 / DT && been.length < 9; i++) {
+  for (let i = 0; i < 60 / DT && been.length < 10; i++) {
     const { velocity, world } = sim.body;
     sim.step(walker.think(sim.senses()));
     if (sim.body.world !== world) {
@@ -46,7 +47,7 @@ it('a walker goes through every door and back, again and again, and its eye neve
       const carried = carryVelocity(sim.waysOut(world).find((w) => w.world === sim.body.world)!, velocity);
       expect(across(velocity)).toBeGreaterThan(3);
       expect(Math.hypot(sim.body.velocity[0] - carried[0], sim.body.velocity[2] - carried[2])).toBeLessThan(0.3);
-      expect(sim.body.at[1]).toBeCloseTo(0, 3);
+      expect(sim.body.at[1]).toBeCloseTo(sim.body.world.doorways[0]!.at[1], 3);
     }
     for (const between of [0.25, 0.5, 0.75, 1]) {
       const next = sim.eye(between);
@@ -56,7 +57,7 @@ it('a walker goes through every door and back, again and again, and its eye neve
       eye = next;
     }
   }
-  expect(been).toEqual([plaza, low, plaza, neon, plaza, low, plaza, neon, plaza]);
+  expect(been).toEqual([plaza, low, plaza, neon, plaza, home, plaza, low, plaza, neon]);
 });
 
 it('through a door and back again is where you were', () => {

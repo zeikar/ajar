@@ -1,10 +1,9 @@
-import { boxAt, OPENING, SEAM } from './door';
+import { SEAM, wallRound } from './door';
 import type { Box, Doorway, Stuff, Throw, World } from './world';
-import { box, EARTH, LAP, shaken } from './world';
+import { box, EARTH, shaken } from './world';
 
 export const neonDoorway: Doorway = { at: [0, 0, 0], yaw: Math.PI / 2 };
 
-const HOLE = OPENING.width / 2 + 0.05;
 /** Half the width of the road. */
 const HALF = 4;
 /** The lines of light along its sides are rails: whoever drifts against one slides along it and loses no speed. */
@@ -170,10 +169,7 @@ export const neon: World = {
   doorways: [neonDoorway],
   solids: [
     // The door is at the foot of a tower, hollow behind the opening.
-    boxAt(neonDoorway, 'tower', [-12, FOOT, -14], [-HOLE, 38, 0]),
-    boxAt(neonDoorway, 'tower', [HOLE, FOOT, -14], [12, 38, 0]),
-    boxAt(neonDoorway, 'tower', [-HOLE - LAP, OPENING.height + 0.05, -14], [HOLE + LAP, 38, 0]),
-    boxAt(neonDoorway, 'tower', [-HOLE - LAP, FOOT, -14], [HOLE + LAP, OPENING.height + 0.05 + LAP, -1.3]),
+    ...wallRound(neonDoorway, 'tower', [-12, FOOT, -14], [12, 38, 0], 1.3),
     ...ways,
     ...towers,
   ],

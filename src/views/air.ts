@@ -4,10 +4,24 @@ import type { World } from '../sim/world';
 
 type Name = World['name'];
 
-/** Which way the sun of the plaza, the moon of the low world and the bright tower of the neon one are. `through` is what is left of it in the other world, whose eyes are used to more or less light. */
-export const LIGHTS: Record<Name, { towards: THREE.Vector3; colour: THREE.Color; strength: number; through: number }> = {
-  // Low, from behind your left shoulder as you face the door, so that it also falls in through the opening.
-  plaza: { towards: new THREE.Vector3(-0.78, 0.56, 0.6).normalize(), colour: new THREE.Color(1, 0.76, 0.5), strength: 3.6, through: 1 },
+interface Light {
+  towards: THREE.Vector3;
+  colour: THREE.Color;
+  strength: number;
+}
+
+// Low, from behind your left shoulder as you face the door, so that it also falls in through the opening.
+const sun: Light = { towards: new THREE.Vector3(-0.78, 0.56, 0.6).normalize(), colour: new THREE.Color(1, 0.76, 0.5), strength: 3.6 };
+
+/**
+ * The sun of the plaza, the moon of the low world and the bright tower of the neon one, and which way they are. `through`
+ * is what is left of it in the other world, whose eyes are used to more or less light. `out` is what falls out of the
+ * door where that light doesn't get as far.
+ */
+export const LIGHTS: Record<Name, Light & { through: number; out?: Light }> = {
+  plaza: { ...sun, through: 1 },
+  // The sun ends in the middle of the room. The rest of the way it is only bright in there.
+  home: { ...sun, through: 1, out: { towards: new THREE.Vector3(-1, 0.42, -0.25).normalize(), colour: new THREE.Color(1, 0.66, 0.32), strength: 0.9 } },
   // Ahead and a little to the left of whoever steps out of the door.
   low: { towards: new THREE.Vector3(1, 0.32, -0.27).normalize(), colour: new THREE.Color(0.5, 0.68, 1), strength: 3, through: 0.4 },
   // Straight ahead, where the road leads.
@@ -45,14 +59,24 @@ float fbm(vec3 p) {
  * that nothing shows where the one ends and the other begins. It is thicker further down. `gone` is from where on only
  * its colour is left.
  */
-const fades: Record<Name, { colour: string; everywhere: number; below: number; level: number; rise: number; gone?: number }> = {
-  plaza: {
-    colour: `mix(vec3(0.42, 0.58, 0.80), vec3(1.05, 0.70, 0.44), pow(max(0.0, dot(flat_, normalize(${glsl(LIGHTS.plaza.towards)} * vec3(1, 0, 1)))), 3.0))`,
-    everywhere: 0.0016,
-    below: 0.012,
-    level: -22,
-    rise: 16,
-  },
+interface Fade {
+  colour: string;
+  everywhere: number;
+  below: number;
+  level: number;
+  rise: number;
+  gone?: number;
+}
+const morning: Fade = {
+  colour: `mix(vec3(0.42, 0.58, 0.80), vec3(1.05, 0.70, 0.44), pow(max(0.0, dot(flat_, normalize(${glsl(LIGHTS.plaza.towards)} * vec3(1, 0, 1)))), 3.0))`,
+  everywhere: 0.0016,
+  below: 0.012,
+  level: -22,
+  rise: 16,
+};
+const fades: Record<Name, Fade> = {
+  plaza: morning,
+  home: morning,
   low: {
     colour: `mix(vec3(0.030, 0.055, 0.130), vec3(0.110, 0.165, 0.310), pow(max(0.0, 0.5 + 0.5 * dot(flat_, normalize(${glsl(LIGHTS.low.towards)} * vec3(1, 0, 1)))), 3.0))`,
     everywhere: 0.0035,
@@ -91,8 +115,7 @@ vec3 faded(vec3 colour, vec3 point) {
 }`;
 }
 
-const skies: Record<Name, string> = {
-  plaza: /* glsl */ `
+const clouds = /* glsl */ `
 float heap(vec2 p) {
   vec3 q = vec3(p, time * 0.006);
   float big = noise(q * 0.55 + 4.0);
@@ -116,7 +139,11 @@ vec3 sky(vec3 dir) {
   }
   colour += disc * vec3(40.0, 30.0, 20.0) * smoothstep(0.99955, 0.9998, toSun);
   return colour;
-}`,
+}`;
+
+const skies: Record<Name, string> = {
+  plaza: clouds,
+  home: clouds,
   low: /* glsl */ `
 vec3 sky(vec3 dir) {
   float up = max(dir.y, 0.0);

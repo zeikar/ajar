@@ -2,8 +2,9 @@ import type { Door, Passage, Pose } from './door';
 import { carry, frame, LEAF, leafAngle, openLeaf, seenFrom } from './door';
 import type { Body, Intent, Look, Senses, Surroundings } from './someone';
 import { BODY, DT, Someone } from './someone';
+import { Things } from './things';
 import type { Box, Doorway, Vec, World } from './world';
-import { minus, turn } from './world';
+import { entry, minus, turn } from './world';
 
 /** Metres per second that two bodies push each other apart with when they are in the same place, and less the less they are. */
 const SHOVE = 6;
@@ -12,24 +13,6 @@ const HEARD = 3;
 const ASIDE = 0.25;
 /** How far away you still make out what somebody says. */
 const WORDS = 10;
-
-/** Whether nothing solid is on the straight way from one place to the other. */
-function inSight(solids: readonly Box[], a: Vec, b: Vec): boolean {
-  return !solids.some(({ min, max }) => {
-    let [from, to] = [0, 1];
-    for (const i of [0, 1, 2] as const) {
-      const d = b[i] - a[i];
-      if (Math.abs(d) < 1e-9) {
-        if (a[i] < min[i] || a[i] > max[i]) return false;
-        continue;
-      }
-      const [s, t] = [(min[i] - a[i]) / d, (max[i] - a[i]) / d];
-      from = Math.max(from, Math.min(s, t));
-      to = Math.min(to, Math.max(s, t));
-    }
-    return from < to;
-  });
-}
 
 /**
  * Where every body is, where the doors are and what each world allows. Knows nothing of screens or keyboards. What it is
@@ -40,8 +23,8 @@ export class Sim implements Surroundings {
   readonly others: readonly Someone[];
   /** You, and then the others. */
   readonly everybody: readonly Someone[];
+  readonly things: Things;
   private time = 0;
-  private readonly solids = new Map<World, readonly Box[]>();
   private readonly passages = new Map<World, readonly Passage[]>();
 
   constructor(
@@ -51,9 +34,10 @@ export class Sim implements Surroundings {
     others: readonly Pose[] = [],
   ) {
     const home = (d: Doorway): World => worlds.find((w) => w.doorways.includes(d))!;
+    const standing = new Map<World, readonly Box[]>();
     for (const world of worlds) {
       const leaves = doors.filter((d) => world.doorways.includes(d.inner)).map((d) => openLeaf(d.inner));
-      this.solids.set(world, [...world.solids.filter((b) => !b.bare), ...world.doorways.flatMap(frame), ...leaves]);
+      standing.set(world, [...world.solids.filter((b) => !b.bare), ...world.doorways.flatMap(frame), ...leaves]);
       this.passages.set(
         world,
         doors.flatMap((door) =>
@@ -64,6 +48,7 @@ export class Sim implements Surroundings {
         ),
       );
     }
+    this.things = new Things(worlds, standing);
     this.you = new Someone(this, start);
     this.others = others.map((pose) => new Someone(this, pose));
     this.everybody = [this.you, ...this.others];
@@ -73,9 +58,9 @@ export class Sim implements Surroundings {
     return this.passages.get(of)!;
   }
 
-  /** Everything there is to bump into, with the frames and the open leaves. */
+  /** Everything there is to bump into, with the frames, the open leaves and whatever stands about. */
   solidsOf(world: World): readonly Box[] {
-    return this.solids.get(world)!;
+    return this.things.solidsOf(world);
   }
 
   get body(): Body {
@@ -106,7 +91,7 @@ export class Sim implements Surroundings {
       if (body.world !== world) return false;
       const [x, y, z] = turn(minus(body.at, at), -yaw);
       const far = Math.hypot(x, z);
-      return Math.hypot(far, y) < HEARD || (-z > ASIDE * far && inSight(this.solidsOf(world), eye, [body.at[0], body.at[1] + BODY.eye, body.at[2]]));
+      return Math.hypot(far, y) < HEARD || (-z > ASIDE * far && !this.solidsOf(world).some((b) => entry(b, eye, [body.at[0], body.at[1] + BODY.eye, body.at[2]]) !== null));
     };
     return { at, yaw, pitch, stands: on !== null, doorways: world.doorways, others: this.everybody.filter((o) => o !== who && seen(o)).map((o) => o.body) };
   }
@@ -116,7 +101,9 @@ export class Sim implements Surroundings {
     const all = this.everybody;
     // All of them first, so that it makes no difference who steps before whom.
     const shoves = all.map((one) => this.shove(one, all));
-    all.forEach((one, i) => one.step([intent, ...others][i]!, shoves[i]!));
+    const intents = [intent, ...others];
+    all.forEach((one, i) => one.step(intents[i]!, shoves[i]!));
+    this.things.step(all, new Set(all.filter((_, i) => intents[i]!.use)));
   }
 
   /** Nobody is a wall to anybody else, or somebody in a doorway would shut you out. They push each other aside. */

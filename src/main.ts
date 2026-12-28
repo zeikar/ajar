@@ -3,6 +3,7 @@ import { Keyboard } from './minds/keyboard';
 import { HOME, Resident } from './minds/resident';
 import { ajar } from './sim/ajar';
 import { DT } from './sim/someone';
+import type { Arrangement } from './sim/things';
 import { language, text } from './text';
 import { COATS } from './views/coats';
 import { Posture } from './views/figure';
@@ -13,8 +14,8 @@ import { Sound } from './views/sound';
 
 /** After a pause, such as another tab, the world goes on from where it was instead of catching up. */
 const LONGEST = 0.1;
-/** What the coat of the last visit is kept under. */
-const COAT = 'ajar coat';
+/** What the coat of the last visit is kept under, and where everything at home was put. */
+const [COAT, PLACES] = ['ajar coat', 'ajar home'];
 
 const canvas = document.querySelector<HTMLCanvasElement>('#picture')!;
 const mapCanvas = document.querySelector<HTMLCanvasElement>('#map')!;
@@ -54,7 +55,10 @@ function start(picture: Picture): void {
     }
   });
   document.addEventListener('pointerlockchange', () => (hint.hidden = document.pointerLockElement === canvas));
-  let coat = lastCoat();
+  let coat = Number(lastTime(COAT));
+  if (!(coat in COATS)) coat = 0;
+  sim.things.arrange(lastPlaces());
+  let { moves } = sim.things;
   const yours = new Posture(COATS[coat]);
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -64,7 +68,7 @@ function start(picture: Picture): void {
     coat = (coat + 1) % COATS.length;
     yours.wear(COATS[coat]!);
     picture.outside.show();
-    keepCoat(coat);
+    keep(COAT, String(coat));
   });
 
   const you = new Keyboard(canvas);
@@ -88,30 +92,43 @@ function start(picture: Picture): void {
     for (const [i, one] of sim.everybody.entries()) postures[i]!.follow(one, between, sim.timeOf(between));
     picture.show(sim, between, gait, postures);
     sound?.show(sim, between, gait, postures);
-    const heard = sim.heard ?? '';
+    if (sim.things.moves > moves) {
+      ({ moves } = sim.things);
+      keep(PLACES, JSON.stringify(sim.things.arrangement()));
+    }
+    const before = sim.things.before(sim.you);
+    const said = sim.heard ?? (sim.things.held(sim.you) ? text.put : before ? text.take(text.things[before.name] ?? before.name) : '');
     // Told again and again, a screen reader would say it again and again.
-    if (caption.textContent !== heard) caption.textContent = heard;
+    if (caption.textContent !== said) caption.textContent = said;
     if (!mapCanvas.hidden) map.show(sim, between);
     requestAnimationFrame(frame);
   });
 }
 
-/** The coat of the last visit. */
-function lastCoat(): number {
+/** What was kept of the last visit. */
+function lastTime(what: string): string | null {
   try {
-    const coat = Number(localStorage.getItem(COAT));
-    return coat in COATS ? coat : 0;
+    return localStorage.getItem(what);
   } catch (error) {
-    // Some browsers keep nothing for a page like this. Then every visit begins with the first.
-    console.warn('No coat from last time:', error);
-    return 0;
+    // Some browsers keep nothing for a page like this. Then every visit is the first.
+    console.warn(`No ${what} from last time:`, error);
+    return null;
   }
 }
 
-function keepCoat(coat: number): void {
+function lastPlaces(): Arrangement {
   try {
-    localStorage.setItem(COAT, String(coat));
+    return (JSON.parse(lastTime(PLACES) ?? '{}') as Arrangement | null) ?? {};
   } catch (error) {
-    console.warn('The coat is only for this visit:', error);
+    console.warn('Nobody knows any more where everything was:', error);
+    return {};
+  }
+}
+
+function keep(what: string, is: string): void {
+  try {
+    localStorage.setItem(what, is);
+  } catch (error) {
+    console.warn(`The ${what} is only for this visit:`, error);
   }
 }

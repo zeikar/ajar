@@ -1,5 +1,5 @@
-import type { Box, Doorway, Stuff, Vec, World } from './world';
-import { add, box, minus, turn } from './world';
+import type { Area, Box, Doorway, Stuff, Vec, World } from './world';
+import { add, boxAt, LAP, minus, turn } from './world';
 
 /**
  * The hole you walk through. It is higher than anybody jumps from its sill, in any world, or a jump towards
@@ -72,11 +72,24 @@ export function leafAngle(doorway: Doorway, at: Vec): number {
   return LEAF.ajar + (LEAF.open - LEAF.ajar) * t * t * (3 - 2 * t);
 }
 
-/** A box given as the doorway sees it. */
-export function boxAt(doorway: Doorway, of: Stuff, min: Vec, max: Vec): Box {
-  const a = placedAt(doorway, min);
-  const b = placedAt(doorway, max);
-  return box(of, [Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2])], [Math.max(a[0], b[0]), b[1], Math.max(a[2], b[2])]);
+/** The hole in a wall is a little wider than the opening, and the frame covers the rest. */
+const HOLE = OPENING.width / 2 + 0.05;
+
+/** What a door stands in, from corner to corner as the doorway sees it. It is hollow behind the opening, that deep. */
+export function wallRound(doorway: Doorway, of: Stuff, [left, foot, back]: Vec, [right, top, front]: Vec, hollow: number): Box[] {
+  const part = (min: Vec, max: Vec): Box => boxAt(doorway, of, min, max);
+  return [
+    part([left, foot, back], [-HOLE, top, front]),
+    part([HOLE, foot, back], [right, top, front]),
+    part([-HOLE - LAP, OPENING.height + 0.05, back], [HOLE + LAP, top, front]),
+    part([-HOLE - LAP, foot, back], [HOLE + LAP, OPENING.height + 0.05 + LAP, -hollow]),
+  ];
+}
+
+/** Where there is no floor behind a door that is that hollow, seen from above: from the sill on it is the other world's. */
+export function gapBehind(doorway: Doorway, hollow: number): Area {
+  const { min, max } = boxAt(doorway, 'paving', [-HOLE - LAP, 0, -hollow - LAP], [HOLE + LAP, 0, -SEAM]);
+  return [min[0], min[2], max[0], max[2]];
 }
 
 /** Each world has its own half of the frame, in front of the opening. The other half is seen through it. */

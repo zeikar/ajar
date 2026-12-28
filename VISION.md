@@ -87,8 +87,9 @@ Each has two users from the first version, both useful in themselves: Three.js a
 
 Stylised realism: light, reflections and materials as in life, shapes simpler and bolder than life. It should look like a place you could be in, and not like one you have been to.
 
-- **The plaza is a bright morning in a city of the future.** Pale stone, gold, water and trees, with towers all round. A door stands on it on its own, with no wall to either side, so that what is in the opening can't be behind it.
+- **The plaza is a bright morning in a city of the future.** Pale stone, gold, water and trees, with houses all round that people live in: balconies with plants and washing, a tram over the bridge, small cars in the air, gardens and water far below. A door stands on it on its own, with no wall to either side, so that what is in the opening can't be behind it.
 - **Every world has a light of its own.** The low world has a blue moon, the neon run a tower of pink light that its road leads to. You know a door by the light that falls out of it, and that light is the real one from the other side.
+- **Your place is warm where the city is grand.** Wood, linen and plants, the sun a long way into the room, and half of it empty, because the rest is up to you.
 - **You have a body.** Steps are heard, landings are felt, and with less weight a walk becomes a lope.
 - **Somebody else is there.** Whoever lives on the plaza wears a long orange coat with a hood, which you can tell from the far end of the terrace, and the face stays in its shade.
 - **You hear a world before you are in it.** On the sill both are as loud as each other.
@@ -96,7 +97,7 @@ Stylised realism: light, reflections and materials as in life, shapes simpler an
 ## Rules
 
 - **A world is its rules, not its scenery.** A new world earns its door by changing what you can do. A plaza with a different sky is still the plaza.
-- **What is yours comes with you.** You, and later what you made, cross every threshold. The world decides how it behaves there; it never takes it away.
+- **What is yours comes with you.** You, and later what you made, cross every threshold. The world decides how it behaves there; it never takes it away. What furnishes a place, such as a chair at home, belongs to the place and stays there.
 - **A door never lies.** What you see through the gap is the real place, drawn live, not a picture of it.
 - **Every place has an address.** A link puts a friend in front of the same door. No install, no account.
 - **Worlds don't know about each other.** Each knows only its own rules and where its door stands, so one can be added or thrown away without touching the rest.
@@ -111,17 +112,18 @@ Each step waits until the one before it is fun.
 3. **Race yourself.** A line across the neon road. Run over it and a streak of light runs with you from then on, which is you on your best run.
 4. **Someone to be.** A body with a shadow and a reflection, the same one in every world, in a coat you choose. You see out of its eyes, and from behind it when you want to. There is one body and six coats so far.
 5. **Something in your hand.** One thing that every world answers in its own way. It is a sail: worth little on the plaza, a flight on the islands, a gale at your back on the neon road. It knows none of them. Each world has its weight and its wind, and the sail is the same.
-6. **Someone else.** Send a link and a friend is standing on the plaza too, a handful of people at most.
-7. **More worlds.** They come as files that say what a world is and what its rules are, behind a door kept for guests. Our own are made that way first.
-8. **Your machine.** Bring a Bay One blueprint onto the plaza and drive it through the doors. The same car on low gravity is a different car.
-9. **Yours to keep.** A way to be the same person tomorrow and on another computer, without a password, and to keep what you have. A record counts only once the world has run it again and found it true.
-10. **Other people's doors.** Someone who was asked to builds a world and puts its door on the plaza, or sends an AI of their own to live there. What they send says what is there and never runs as code.
-11. **The open plaza.** Anybody may come, and there are many. It takes people to look after it and the law that goes with it, so it is no longer work for one.
-12. **A living.** People trade what they make and are known for it. Scarcity arrives here and not before, and money in it is earned and never sold.
+6. **A place of your own.** A flat high up in the city, behind a third door on the plaza. Its rule is that whatever you put somewhere stays there. Its window looks down on the plaza at the same hour, and from the plaza you see the house. Everybody has one and nobody pays for it. It is kept in the browser so far. Two door frames in it stand empty, for doors to worlds you pick yourself.
+7. **Something to drive.** A car parked at your place, of an everyday kind for that city, that goes through the doors. The same car on low gravity is a different car. A Bay One blueprint takes its place once what is built there looks at home here.
+8. **Someone else.** Send a link and a friend is standing on the plaza too, a handful of people at most. Then the lit windows over there can be other people's, and a link leads to their door. Until then they are scenery, and nothing says otherwise.
+9. **More worlds.** They come as files that say what a world is and what its rules are, behind a door kept for guests. Our own are made that way first.
+10. **Yours to keep.** A way to be the same person tomorrow and on another computer, without a password, and to keep what you have. A record counts only once the world has run it again and found it true.
+11. **Other people's doors.** Someone who was asked to builds a world and puts its door on the plaza, or sends an AI of their own to live there. What they send says what is there and never runs as code.
+12. **The open plaza.** Anybody may come, and there are many. It takes people to look after it and the law that goes with it, so it is no longer work for one.
+13. **A living.** People trade what they make and are known for it. A place to live is not among what is sold. Scarcity arrives here and not before, and money in it is earned and never sold.
 
-Step 6 is where this becomes the dream rather than a toy. Most visitors will come when no other person is there, which is why somebody lives here first. The friend comes before the machine because the machine is worth more with somebody to see it.
+Step 8 is where this becomes the dream rather than a toy. Most visitors will come when no other person is there, which is why somebody lives here first, and why there is a home to come back to.
 
-Until step 6 it may cost no more than 20 dollars a month, as a limit that shuts the AI off and not as a hope. Whoever lives here then goes on by its script.
+Until step 8 it may cost no more than 20 dollars a month, as a limit that shuts the AI off and not as a hope. Whoever lives here then goes on by its script.
 
 A painted picture can be tried at any point after step 1, since it changes nothing else.
 

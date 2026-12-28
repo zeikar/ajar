@@ -1,13 +1,15 @@
 import type { Door, Pose } from './door';
+import { home, homeDoorway } from './home';
 import { low, lowDoorway } from './low';
 import { neon, neonDoorway } from './neon';
-import { leftDoorway, plaza, rightDoorway } from './plaza';
+import { homewardDoorway, leftDoorway, plaza, rightDoorway } from './plaza';
 import { Sim } from './sim';
 
-export const worlds = [plaza, low, neon];
+export const worlds = [plaza, low, neon, home];
 export const doors: Door[] = [
   { outer: leftDoorway, inner: lowDoorway },
   { outer: rightDoorway, inner: neonDoorway },
+  { outer: homewardDoorway, inner: homeDoorway },
 ];
 
 /** Everything there is, with you on the plaza, a few steps before the doors, and whoever else is there. */

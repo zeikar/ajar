@@ -102,3 +102,23 @@ it('it does not jump into your head on your way through a door, however you go o
     }
   }
 });
+
+it('it is as high up behind you just before a sill as just after it, whatever height the other world is at', () => {
+  for (const [i, { at: [x, y, z] }] of plaza.doorways.entries()) {
+    const heights = [0.001, -0.001].map((off) => {
+      // You are in there already, and it comes over the sill after you.
+      const way = new Sim(worlds, doors, { world: plaza, at: [0, 0, 5], yaw: 0, pitch: 0 }).waysOut(plaza)[i]!;
+      const sim = new Sim(worlds, doors, carry(way, { world: plaza, at: [x, y, z - 3.3 + off], yaw: 0, pitch: 0 }));
+      const outside = new Outside(true);
+      outside.on = true;
+      let seen = outside.from(sim, 1, 0);
+      for (let k = 0; k < 240; k++) {
+        sim.step(still);
+        seen = outside.from(sim, 1, 0);
+      }
+      expect(seen.world).toBe(off > 0 ? plaza : way.world);
+      return seen.at[1] - seen.world.doorways[0]!.at[1];
+    });
+    expect(heights[0], `${i}`).toBeCloseTo(heights[1]!, 2);
+  }
+});

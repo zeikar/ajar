@@ -2,7 +2,7 @@ import type { Passage, Pose } from '../sim/door';
 import { carry, goesThrough, OPENING, seenFrom } from '../sim/door';
 import type { Sim } from '../sim/sim';
 import type { Box, Vec } from '../sim/world';
-import { add, turn } from '../sim/world';
+import { add, entry, turn } from '../sim/world';
 import { ease, mix } from './bones';
 
 /** Metres behind the eyes and above them, and how it is in front of you, where it looks at your middle. */
@@ -24,24 +24,7 @@ const UNDER = 0.9;
 const CLOSE = 0.7;
 
 /** The share of the way from `a` to `b` that is free. */
-function free(solids: readonly Box[], a: Vec, b: Vec): number {
-  let nearest = 1;
-  for (const { min, max } of solids) {
-    let [from, to] = [0, nearest];
-    for (const i of [0, 1, 2] as const) {
-      const long = b[i] - a[i];
-      const [low, high] = [min[i] - CLEAR - a[i], max[i] + CLEAR - a[i]];
-      if (Math.abs(long) < 1e-9) {
-        if (low > 0 || high < 0) to = -1;
-        continue;
-      }
-      from = Math.max(from, Math.min(low / long, high / long));
-      to = Math.min(to, Math.max(low / long, high / long));
-    }
-    if (from < to) nearest = from;
-  }
-  return nearest;
-}
+const free = (solids: readonly Box[], a: Vec, b: Vec): number => solids.reduce((nearest, o) => Math.min(nearest, entry(o, a, b, CLEAR) ?? 1), 1);
 
 /** Where you are seen from: out of your own eyes, unless you want to see yourself. Then it is from behind, also through a door that you have just come in by. */
 export class Outside {
@@ -89,7 +72,7 @@ export class Outside {
     if (level) {
       // Whoever has jumped through a door has it under the lintel all the same.
       const sill = seenFrom(level.here, at)[2] / -turn(back, -level.here.yaw)[2];
-      up = Math.min(up, Math.max(0, (OPENING.height - 1.5 * CLEAR - behind(0)(sill)[1]) / sill));
+      up = Math.min(up, Math.max(0, (OPENING.height - 1.5 * CLEAR - seenFrom(level.here, behind(0)(sill))[1]) / sill));
     }
     const along = behind(up);
     const end = along(long);

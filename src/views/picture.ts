@@ -63,7 +63,7 @@ export class Picture implements View {
   readonly outside: Outside;
   private first = true;
   private now: { sim: Sim; between: number; eye: Pose; time: number } | null = null;
-  /** The height that everything is mirrored at: that of the floor you are on, or were last. */
+  /** The height that everything is mirrored at, over the sills of the world: that of the floor you are on, or were last. */
   private level = 0;
   private polishedAt = -Infinity;
 
@@ -100,10 +100,15 @@ export class Picture implements View {
   show(sim: Sim, between: number, { lift, rush }: Gait, postures: readonly Posture[]): void {
     this.camera.fov = VIEW.high + VIEW.more * rush;
     this.fit();
+    const was = this.now;
     this.now = { sim, between, eye: this.outside.from(sim, between, lift), time: sim.timeOf(between) };
     const people = sim.everybody.map((one, i) => ({ feet: one.eye(between), posture: postures[i]! }));
     for (const { feet } of people) feet.at = add(feet.at, [0, -BODY.eye, 0]);
-    for (const scene of this.scenes.values()) scene.place(people);
+    const share = 1 - Math.exp(-14 * Math.min(0.1, this.now.time - (was?.time ?? 0)));
+    for (const scene of this.scenes.values()) {
+      scene.place(people);
+      scene.arrange(sim.things.all, share);
+    }
     this.stepOnto(sim);
     this.composer.render();
     this.first = false;
@@ -117,20 +122,24 @@ export class Picture implements View {
     this.polishedAt = this.now!.time;
   }
 
+  /** All sills of a world are at the same height, and so is what a floor mirrors on both sides of one. */
+  private levelIn({ doorways }: World): number {
+    return doorways[0]!.at[1] + this.level;
+  }
+
   private worlds(to: THREE.WebGLRenderTarget): void {
     const { sim, eye } = this.now!;
     this.renderer.setRenderTarget(this.mirror);
     this.renderer.clear();
-    this.floor.constant = -this.level - 0.002;
-    if (this.scenes.get(eye.world)!.polished) this.both(below(eye, this.level), null);
+    const level = this.levelIn(eye.world);
+    if (this.scenes.get(eye.world)!.polished) this.both(below(eye, level), null);
     else {
       for (const way of sim.waysOut(eye.world)) {
         const part = this.scenes.get(way.world)!.polished && this.partOf(eye, way);
         // The floor mirrors what is as far above the middle of the picture as it is below.
-        if (part) this.draw(below(carry(way, eye), this.level), way, { ...part, y: 1 - part.y - part.height }, null);
+        if (part) this.draw(below(carry(way, eye), this.levelIn(way.world)), way, { ...part, y: 1 - part.y - part.height }, null);
       }
     }
-    this.floor.constant = 1e4;
     this.renderer.setRenderTarget(to);
     this.renderer.clear();
     this.both(eye, this.mirror.texture);
@@ -155,11 +164,14 @@ export class Picture implements View {
     const world = this.scenes.get(eye.world)!;
     this.aim(eye);
     const behind: Doorway | undefined = through?.there;
-    this.renderer.shadowMap.needsUpdate = world.ready(time, this.camera.position, (door) => sim.leafOf(door, between));
+    const level = this.levelIn(eye.world);
+    this.floor.constant = mirror ? 1e4 : -level - 0.002;
+    this.renderer.shadowMap.needsUpdate = world.ready(time, this.camera.position, !through, (door) => sim.leafOf(door, between));
+    world.sift(this.sightOf(part), mirror ? -Infinity : level);
     world.lookInThrough(behind ?? null, mirror === null);
     // The floor sees all of you.
     world.lookOut(this.outside.own && mirror !== null);
-    world.reflect(mirror, this.size, this.level, Math.min(1, (time - this.polishedAt) / POLISH));
+    world.reflect(mirror, this.size, level, Math.min(1, (time - this.polishedAt) / POLISH));
     if (behind) this.cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...turn([0, 0, 1], behind.yaw)), new THREE.Vector3(...placedAt(behind, [0, 0, -SEAM * 0.8])));
     else this.cut.set(new THREE.Vector3(0, 1, 0), 1e4);
     const target = this.renderer.getRenderTarget()!;
@@ -169,6 +181,13 @@ export class Picture implements View {
     this.renderer.render(world.scene, this.camera);
     target.scissorTest = false;
     this.renderer.setRenderTarget(target);
+  }
+
+  /** What can be seen in that part of the picture. The first time it is everything, so that everything gets loaded. */
+  private sightOf({ x, y, width, height }: Part): THREE.Frustum {
+    if (this.first) return new THREE.Frustum(...Array.from({ length: 6 }, () => new THREE.Plane(new THREE.Vector3(0, 1, 0), Infinity)));
+    const only = new THREE.Matrix4().set(1 / width, 0, 0, (1 - 2 * x - width) / width, 0, 1 / height, 0, (1 - 2 * y - height) / height, 0, 0, 1, 0, 0, 0, 0, 1);
+    return new THREE.Frustum().setFromProjectionMatrix(only.multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse));
   }
 
   private aim({ at, yaw, pitch }: Pose): void {

@@ -1,8 +1,9 @@
 import type { Pose } from '../sim/door';
 import { OPENING, placedAt, seenFrom } from '../sim/door';
+import { home, homeDoorway } from '../sim/home';
 import { low, lowDoorway } from '../sim/low';
 import { neon, neonDoorway } from '../sim/neon';
-import { leftDoorway, plaza, rightDoorway } from '../sim/plaza';
+import { homewardDoorway, leftDoorway, plaza, rightDoorway } from '../sim/plaza';
 import type { Body, Intent, Senses } from '../sim/someone';
 import { BODY, DT, WALK } from '../sim/someone';
 import type { Doorway, Vec } from '../sim/world';
@@ -51,10 +52,11 @@ function around(start: Spot): readonly Spot[] {
   return found;
 }
 
-/** `wait` is beside the way out, with an eye on who comes. */
+/** `wait` is beside the way out, with an eye on who comes. It goes through the first two itself. The third is yours. */
 const doors = [
   { to: 'low', doorway: leftDoorway, front: before(leftDoorway, 2.6), wait: spot([-1.5, 0, 2.8], [-3, 1.5, 0]) },
   { to: 'neon', doorway: rightDoorway, front: before(rightDoorway, 2.6), wait: spot([1.5, 0, 2.8], [3, 1.5, 0]) },
+  { to: 'home', doorway: homewardDoorway, front: before(homewardDoorway, 2.6), wait: spot([6.4, 0, 2.7], [8.2, 1.5, 0]) },
 ] as const;
 type Way = (typeof doors)[number];
 
@@ -68,14 +70,16 @@ function onPlaza(): readonly Spot[] {
   for (const [side, { front, wait }] of [[-1, doors[0]], [1, doors[1]]] as const) {
     const on = (x: number, z: number, sight?: Vec): Spot => spot([side * x, 0, z], sight && [side * sight[0], sight[1], sight[2]]);
     const pool = on(3.9, 7.2, [6.8, -0.3, 8.4]);
-    const tree = on(10.2, 2.4, [12.2, 3.6, 1]);
+    const tree = on(10.6, 2.4, [12.2, 3.6, 1]);
     const bench = on(10.6, 6.6, [9.5, 0.4, 7.8]);
-    const [pass, corner, back] = [on(6.6, 1.1), on(10.1, 16.4), on(6.6, -4)];
+    // On the right between the slabs that the doors stand in, and round the last one.
+    const [pass, corner, back, round] = [on(5.6, 1.4), on(10.1, 16.4), on(5.6, -4), on(10.65, -3.2)];
     link(middle, front, pass, tree, bench, corner, terrace, pool, front, wait, middle);
     link(path, pool);
     link(tree, on(15, 4.4, [60, -4, 12]));
     link(corner, on(14.7, 19.7, [50, 6, 60]));
-    link(tree, back, pass);
+    link(tree, round, back, pass);
+    if (side > 0) link(pass, doors[2].wait, doors[2].front, tree);
     link(behind, back, on(8, -11.9, [14, 4, -60]));
   }
   return around(middle);
@@ -98,7 +102,7 @@ function onIslands(): readonly Spot[] {
 
 export const PLAZA = onPlaza();
 export const LOW = onIslands();
-/** Between the two doors, to see both. */
+/** Between the first two doors, to see both. */
 const DOORS: Vec = [0, 1.4, 0];
 /** What there is to look at without losing sight of the doors. */
 const NEARBY = PLAZA.filter(({ at: [x, , z], sight }) => sight && Math.abs(x) < 9 && z > 0 && z < 9);
@@ -276,7 +280,9 @@ export class Resident implements Mind {
 
   private *live(): Doing {
     const { doorways } = this.now;
-    yield* doorways === low.doorways ? this.leapAbout() : doorways === neon.doorways ? this.runAlong() : this.stroll();
+    // It isn't at home there, so whoever pushed it in sees it leave.
+    if (doorways === home.doorways) yield* this.goThrough(homeDoorway);
+    else yield* doorways === low.doorways ? this.leapAbout() : doorways === neon.doorways ? this.runAlong() : this.stroll();
   }
 
   private *stroll(): Doing {
@@ -415,7 +421,7 @@ export class Resident implements Mind {
 
   // What it does about others.
 
-  /** Whether that is somebody on the plaza who hasn't been through both doors yet. */
+  /** Whether that is somebody on the plaza who hasn't been through all the doors yet. */
   private hosts({ went, tried, last, home }: Known): boolean {
     return home && !went && tried.size < doors.length && this.time - last < APART;
   }

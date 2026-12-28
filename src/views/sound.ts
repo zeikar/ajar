@@ -12,10 +12,10 @@ const files = import.meta.glob<string>('./sounds/*.mp3', { query: '?url', import
 /** Sounds that go round and round. They last whole seconds, and their first half second comes again after that, so that the turn can be anywhere in it. */
 const ROUND = 0.25;
 /** Several of a kind in one file, one after the other, each that many seconds long. */
-const SPLIT = { marble: 0.5, rock: 0.5, splash: 0.6, land: 0.6, dash: 1, gate: 0.5, sail: 0.6 };
+const SPLIT = { marble: 0.5, rock: 0.5, wood: 0.5, splash: 0.6, land: 0.6, dash: 1, gate: 0.5, sail: 0.6 };
 type Hit = keyof typeof SPLIT;
 
-const footfalls: Partial<Record<Stuff, Hit>> = { rock: 'rock', ledge: 'rock', cliff: 'rock', pool: 'splash' };
+const footfalls: Partial<Record<Stuff, Hit>> = { rock: 'rock', ledge: 'rock', cliff: 'rock', pool: 'splash', wood: 'wood', thing: 'wood' };
 /** Metres from the door at which half of the other world is heard of what is heard on the sill. */
 const EARSHOT = 1.8;
 
@@ -39,13 +39,13 @@ const passes = ({ min, max }: Box, a: Vec, b: Vec): boolean =>
 export class Sound implements View {
   private readonly context = new AudioContext();
   private readonly out = this.context.createGain();
-  private readonly rooms: Record<World['name'], Room> = { plaza: this.room(), low: this.room(), neon: this.room() };
+  private readonly rooms: Record<World['name'], Room> = { plaza: this.room(), low: this.room(), neon: this.room(), home: this.room() };
   private readonly water = this.context.createGain();
   /** The air in your ears. */
   private readonly wind = this.context.createGain();
   private readonly hits = new Map<Hit, AudioBuffer>();
   private last = -1;
-  private was: { eye: Pose; hurled: boolean; sailing: boolean } | null = null;
+  private was: { eye: Pose; hurled: boolean; sailing: boolean; moves: number } | null = null;
 
   constructor() {
     this.out.gain.value = 0;
@@ -98,9 +98,12 @@ export class Sound implements View {
     // By a pad, or back from a fall. Both last longer than a picture.
     const hurled = sim.thrown || sim.rewinding;
     const { sailing } = sim.body;
-    this.was = { eye, hurled, sailing };
+    const { moves } = sim.things;
+    this.was = { eye, hurled, sailing, moves };
     // Up it fills with air, and down there is only the cloth.
     if (was && sailing !== was.sailing) this.hit('sail', sailing ? 0.5 + 0.4 * gait.wind : 0.15);
+    // Something is put down.
+    if (was && moves > was.moves) this.hit('wood', 0.35);
     if (was?.eye.world === eye.world) {
       if (hurled && !was.hurled) this.hit('dash', 0.8);
       // Whoever has just gone round an endless road is far from where they were, but went through nothing.

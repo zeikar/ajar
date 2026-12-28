@@ -15,7 +15,7 @@ import { walkTo } from './walker';
 
 const still: Intent = { walk: { right: 0, ahead: 0 }, look: { left: 0, up: 0 }, jump: false, wave: false };
 /** Every line another, to know which it was. */
-const LINES: Lines = { low: { soon: 'low, soon', later: ['low 1', 'low 2'] }, neon: { soon: 'neon, soon', later: ['neon 1', 'neon 2'] } };
+const LINES: Lines = { low: { soon: 'low, soon', later: ['low 1', 'low 2'] }, neon: { soon: 'neon, soon', later: ['neon 1', 'neon 2'] }, home: { soon: 'home, soon', later: ['home 1', 'home 2'] } };
 const flat = (a: Vec, b: Vec): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const pose = (world: World, at: Vec, yaw = 0): Pose => ({ world, at, yaw, pitch: 0 });
 /** Out of everybody's way. */

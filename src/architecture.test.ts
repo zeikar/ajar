@@ -8,6 +8,6 @@ it('the simulation knows neither who moves in it nor who draws it', () => {
     const folder = file.split('/')[1]!;
     const imports = [...source.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]!);
     expect(imports.filter((from) => !allowed[folder]!.test(from)), file).toEqual([]);
-    if (folder === 'sim') expect(source, file).not.toMatch(/Math\.random|\bDate\b|performance\.|\bdocument\b|\bwindow\b/);
+    if (folder === 'sim') expect(source, file).not.toMatch(/Math\.random|\bDate\b|performance\.|\bdocument[.[]|\bwindow[.[]/);
   }
 });

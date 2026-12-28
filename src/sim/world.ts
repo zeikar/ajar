@@ -2,14 +2,14 @@
 export type Vec = readonly [number, number, number];
 
 /** What a box is made of. How that looks is up to whoever draws it. */
-export type Stuff = 'paving' | 'marble' | 'gold' | 'light' | 'pool' | 'bark' | 'leaves' | 'door' | 'rock' | 'ledge' | 'cliff' | 'glass' | 'neon' | 'pad' | 'tower';
+export type Stuff = 'paving' | 'marble' | 'gold' | 'light' | 'pool' | 'bark' | 'leaves' | 'door' | 'rock' | 'ledge' | 'cliff' | 'glass' | 'neon' | 'pad' | 'tower' | 'wood' | 'plaster' | 'pane' | 'block' | 'thing';
 
 export interface Box {
   min: Vec;
   max: Vec;
   of: Stuff;
   throws?: Throw;
-  /** Light and nothing else: it holds nobody up and stops nobody. */
+  /** Nothing to bump into: light, or a rug. It holds nobody up and stops nobody. */
   bare?: true;
 }
 
@@ -35,7 +35,7 @@ export interface Doorway {
 
 /** A world is its rules and what is solid in it. It knows where its own doors stand, not where they lead. */
 export interface World {
-  name: 'plaza' | 'low' | 'neon';
+  name: 'plaza' | 'low' | 'neon' | 'home';
   /** Metres per second squared. */
   gravity: number;
   /** Metres per second off the ground, where feet push off harder than they do anywhere else. */
@@ -51,9 +51,22 @@ export interface World {
   rewind?: { below: number; on?: Stuff; within: readonly [number, number, number, number] };
   /** Where +x never ends: whoever comes to the end of that stretch is back at its beginning. Everything within sight of the two has to be the same. */
   forever?: { from: number; length: number };
+  /** The world that is seen from it, and it from there. Both are told in the same measures, so what is in the one is at the same place in the other. Nobody gets across but through a door. */
+  outlook?: World;
+  /** What can be picked up in it, and where that is at first. From then on it is wherever it was put. */
+  things?: readonly (Thing & Place)[];
   solids: readonly Box[];
   doorways: readonly Doorway[];
 }
+
+/** Something to pick up. `parts` are told from the middle of its foot, with -z to its back. */
+export interface Thing {
+  readonly name: string;
+  readonly parts: readonly Box[];
+}
+
+/** Where something stands, by the middle of its foot. The yaw goes by quarter turns, as everything solid does. */
+export type Place = Readonly<Pick<Doorway, 'at' | 'yaw'>>;
 
 /** How far boxes side by side reach into each other, so that no light gets through between them. */
 export const LAP = 0.05;
@@ -80,3 +93,45 @@ export function turn([x, y, z]: Vec, yaw: number): Vec {
 
 export const add = (a: Vec, b: Vec): Vec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+/** A box as told by whatever stands there. */
+export function boxAt({ at, yaw }: Place, of: Stuff, min: Vec, max: Vec): Box {
+  const a = add(turn(min, yaw), at);
+  const b = add(turn(max, yaw), at);
+  return box(of, [Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2])], [Math.max(a[0], b[0]), b[1], Math.max(a[2], b[2])]);
+}
+
+/** A flat rectangle seen from above: x0, z0, x1, z1. */
+export type Area = readonly [number, number, number, number];
+
+/** What is left of an area without the others, in as few pieces as rows of it allow. */
+export function without([x0, z0, x1, z1]: Area, holes: readonly Area[]): Area[] {
+  const cuts = [...new Set([z0, z1, ...holes.flatMap((h) => [h[1], h[3]])])].filter((z) => z >= z0 && z <= z1).sort((a, b) => a - b);
+  return cuts.slice(1).flatMap((to, i) => {
+    const from = cuts[i]!;
+    const row: Area[] = [];
+    let x = x0;
+    for (const h of holes.filter((o) => o[1] < to && o[3] > from).sort((a, b) => a[0] - b[0])) {
+      if (h[0] > x) row.push([x, from, Math.min(h[0], x1), to]);
+      x = Math.max(x, h[2]);
+    }
+    if (x < x1) row.push([x, from, x1, to]);
+    return row;
+  });
+}
+
+/** At what share of the straight way from one place to the other it meets a box, or null if it doesn't. `clear` is how much larger the box counts as, all round. */
+export function entry({ min, max }: Box, a: Vec, b: Vec, clear = 0): number | null {
+  let [from, to] = [0, 1];
+  for (const i of [0, 1, 2] as const) {
+    const long = b[i] - a[i];
+    const [low, high] = [min[i] - clear - a[i], max[i] + clear - a[i]];
+    if (Math.abs(long) < 1e-9) {
+      if (low > 0 || high < 0) return null;
+      continue;
+    }
+    from = Math.max(from, Math.min(low / long, high / long));
+    to = Math.min(to, Math.max(low / long, high / long));
+  }
+  return from < to ? from : null;
+}

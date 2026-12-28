@@ -58,6 +58,8 @@ export interface Intent {
   say?: string;
   /** To hold the sail up, for as long as it goes on. */
   sail?: boolean;
+  /** To pick up what is before the eyes, or put down what is held. Only its beginning counts. */
+  use?: boolean;
 }
 
 /** What a mind gets back. */
@@ -325,6 +327,11 @@ export class Someone {
     // It starts on ground that holds, so that a fall leads back neither into the one before nor to where a pad throws.
     if (held) while (trail.length > REWIND.runUp || !trail[0]!.on) trail.shift();
     this.rewinding = fell;
+  }
+
+  /** From now on a fall leads back to here, and no further. */
+  settle(): void {
+    this.trail.splice(0, this.trail.length - 1);
   }
 
   /** Back to the beginning of a stretch without an end, with all that is known of where it was, so that nothing shows. */

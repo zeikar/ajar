@@ -108,10 +108,10 @@ it('nothing jumps when somebody starts, turns, jumps, lands, waves, holds up a s
   let [before, crossings, world, landings, sailed] = [null as Vec[] | null, 0, one.body.world, 0, 0];
   let hem = new Float32Array();
   let slower = 0;
-  for (let i = 0; i < 40 * 60; i++) {
+  for (let i = 0; i < 56 * 60; i++) {
     const own = walker.think(sim.senses(one));
     // Now and then it stops, jumps, waves or sails, but not where a wind would have it land at a run.
-    const intent = i % 600 > 550 ? still : { ...own, jump: i % 250 === 0, wave: i % 300 < 80, sail: i % 700 > 400 && one.body.world !== neon };
+    const intent = i % 600 > 550 ? still : { ...own, jump: i % 250 === 0, wave: i % 300 < 80, sail: i % 700 > 300 && one.body.world !== neon };
     for (let k = 0; k < 2; k++) sim.step(still, intent);
     posture.follow(one, 1, sim.timeOf(1));
     const now = marks(posture);
@@ -130,7 +130,8 @@ it('nothing jumps when somebody starts, turns, jumps, lands, waves, holds up a s
     if (posture.sail.open) expect(posture.sail.geometry.getAttribute('position').array.every((x) => Math.abs(x) < 3.5)).toBe(true);
     world = one.body.world;
   }
-  expect(crossings).toBeGreaterThan(1);
+  // All three worlds behind the doors.
+  expect(crossings).toBeGreaterThan(4);
   expect(landings).toBeGreaterThan(3);
   expect(sailed).toBeGreaterThan(100);
 });
@@ -155,7 +156,7 @@ it('the end of the scarf never cracks like a whip', () => {
   const sim = ajar(HOME);
   const posture = new Posture();
   let [seed, before] = [12345, new Float32Array()];
-  const mind = new Resident({ low: { soon: '', later: [] }, neon: { soon: '', later: [] } }, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  const mind = new Resident({ low: { soon: '', later: [] }, neon: { soon: '', later: [] }, home: { soon: '', later: [] } }, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   // Long enough for the low world, where it floats up to the head.
   for (let i = 0; i < 70 * 60; i++) {
     for (let k = 0; k < 2; k++) sim.step(still, mind.think(sim.senses(sim.others[0]!)));

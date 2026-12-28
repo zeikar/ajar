@@ -29,7 +29,7 @@ it('everybody goes by the same rules, whether or not anybody else is there', () 
     worldsSeen.add(one!.body.world);
   }
   expect(one!.body).toEqual(alone.body);
-  expect(worldsSeen.size).toBe(3);
+  expect(worldsSeen.size).toBe(4);
 });
 
 it('two bodies in the same place push each other apart, and neither shuts the other out of a door', () => {
