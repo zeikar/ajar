@@ -10,6 +10,7 @@ import type { Intent, Someone } from '../sim/someone';
 import type { Vec, World } from '../sim/world';
 import { add, turn } from '../sim/world';
 import { BONE, LIMB, limb } from './bones';
+import { COATS } from './coats';
 import { Figure, Posture } from './figure';
 
 const still: Intent = { walk: { right: 0, ahead: 0 }, look: { left: 0, up: 0 }, jump: false, wave: false };
@@ -99,31 +100,39 @@ it.each([
   expect(fell).toBeLessThan(20);
 });
 
-it('nothing jumps when somebody starts, turns, jumps, lands, waves or goes through a door', () => {
+it('nothing jumps when somebody starts, turns, jumps, lands, waves, holds up a sail or goes through a door', () => {
   const sim = ajar({ world: plaza, at: [3, 0, 9], yaw: 0, pitch: 0 });
   const one = sim.others[0]!;
   const posture = new Posture();
   const walker = new Walker();
-  let [before, crossings, world, landings] = [null as Vec[] | null, 0, one.body.world, 0];
+  let [before, crossings, world, landings, sailed] = [null as Vec[] | null, 0, one.body.world, 0, 0];
   let hem = new Float32Array();
+  let slower = 0;
   for (let i = 0; i < 40 * 60; i++) {
     const own = walker.think(sim.senses(one));
-    // Now and then it stops, jumps or waves.
-    const intent = i % 600 > 550 ? still : { ...own, jump: i % 250 === 0, wave: i % 300 < 80 };
+    // Now and then it stops, jumps, waves or sails, but not where a wind would have it land at a run.
+    const intent = i % 600 > 550 ? still : { ...own, jump: i % 250 === 0, wave: i % 300 < 80, sail: i % 700 > 400 && one.body.world !== neon };
     for (let k = 0; k < 2; k++) sim.step(still, intent);
     posture.follow(one, 1, sim.timeOf(1));
     const now = marks(posture);
     // The knees give at once when it lands.
     const most = posture.landing ? 0.06 : 0.05;
-    before?.forEach((p, k) => expect(far(p, now[k]!), `${k} after ${i}`).toBeLessThan(k < 2 ? most : 0.16));
+    // Feet that go faster than a walk, as after a glide, swing faster.
+    const speed = Math.hypot(one.body.velocity[0], one.body.velocity[2]);
+    const swings = 0.18 + (2.2 / 60) * Math.max(0, Math.max(speed, slower) - 3.6);
+    slower = speed;
+    before?.forEach((p, k) => expect(far(p, now[k]!), `${k} after ${i}`).toBeLessThan(k < 2 ? most : swings));
     expect(apart(hem, posture.coat.points)).toBeLessThan(0.12);
     [before, hem] = [now, posture.coat.points.slice()];
     if (one.body.world !== world) crossings++;
     if (posture.landing) landings++;
+    if (posture.sail.open === 1) sailed++;
+    if (posture.sail.open) expect(posture.sail.geometry.getAttribute('position').array.every((x) => Math.abs(x) < 3.5)).toBe(true);
     world = one.body.world;
   }
   expect(crossings).toBeGreaterThan(1);
   expect(landings).toBeGreaterThan(3);
+  expect(sailed).toBeGreaterThan(100);
 });
 
 it('whoever comes through a door goes on as they would have without one', () => {
@@ -212,8 +221,56 @@ it('two pictures of one person show the same pose', () => {
   one.go([0, 0, -2]);
   const look = (): THREE.Material => new THREE.MeshBasicMaterial();
   const [a, b] = [new Figure(look), new Figure(look)];
-  for (const f of [a, b]) f.hold(one.posture);
+  for (const f of [a, b]) f.hold(one.posture, true);
   const shape = (f: Figure): THREE.BufferGeometry => f.object.geometry;
   expect(shape(a)).toBe(shape(b));
   expect(shape(a).index!.count / 3).toBeLessThan(16000);
+});
+
+it('every coat has colours of its own, and nobody else changes theirs', () => {
+  const [yours, theirs] = [new Posture(COATS[0]), new Posture()];
+  const colours = (p: Posture): Float32Array => p.flesh.geometry.getAttribute('color').array.slice() as Float32Array;
+  const [first, other] = [colours(yours), colours(theirs)];
+  for (const coat of COATS.slice(1)) {
+    yours.wear(coat);
+    expect(apart(colours(yours), first)).toBeGreaterThan(0.1);
+  }
+  yours.wear(COATS[0]!);
+  expect(apart(colours(yours), first)).toBe(0);
+  expect(apart(colours(theirs), other)).toBe(0);
+  expect(apart(first, other)).toBeGreaterThan(0.1);
+});
+
+it('out of your own eyes you see your hand when you wave, and no sail comes down through them', () => {
+  const one = new Rider();
+  const body = { velocity: [0, 0, 0], on: 'glass', saying: null, waving: false, sailing: false };
+  let now = 0;
+  const go = (seconds: number, also: object, seen: () => void): void => {
+    for (let i = 0; i < seconds * 60; i++) {
+      const pose = { world: plaza, at: one.at, yaw: 0, pitch: 0 };
+      one.posture.follow({ body: { ...pose, ...body, ...also }, rewinding: false, eye: () => ({ ...pose, at: add(one.at, [0, 1.62, 0]) }) } as unknown as Someone, 1, (now += 1 / 60));
+      seen();
+    }
+  };
+  go(1, { waving: true }, () => {});
+  go(2, { waving: true }, () => {
+    const [x, y, z] = at(one.posture, limb(LIMB.hand, 1), [0.158, 0.77, 0]);
+    // Well within what a screen that is 16 to 9 shows.
+    expect(z).toBeLessThan(-0.2);
+    expect(Math.abs(x / z)).toBeLessThan(1.2);
+    expect(Math.abs((y - 1.62) / z)).toBeLessThan(0.6);
+  });
+  go(1, {}, () => {});
+  let [open, near] = [0, Infinity];
+  const sheet = (): void => {
+    const { sail } = one.posture;
+    if (!sail.open) return;
+    open = Math.max(open, sail.open);
+    const points = sail.geometry.getAttribute('position').array;
+    for (let k = 0; k < points.length; k += 3) near = Math.min(near, points[k + 1]!);
+  };
+  go(1, { sailing: true }, sheet);
+  go(1, {}, sheet);
+  expect(open).toBe(1);
+  expect(near).toBeGreaterThan(1.62 + 0.1);
 });

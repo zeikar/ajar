@@ -7,7 +7,7 @@ import { NOISE } from './air';
 import type { Warp } from './boxes';
 import { Triangles } from './boxes';
 
-// What only the picture has: nobody can get there or bump into it.
+// What only the picture has: nobody can bump into it, so nobody may get there. Cliffs see to it, or `World.rewind`.
 
 const between = (a: number, b: number, t: number): number => a + (b - a) * t;
 

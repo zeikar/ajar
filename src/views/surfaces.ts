@@ -6,8 +6,8 @@ import { air, NOISE } from './air';
 /** Everything there is a look for: what the simulation's boxes are made of, and what only the picture has. */
 export type Look = Stuff | 'city' | 'hedge' | 'water' | Worn;
 /** What people consist of. The colours are those of the shape, which says for every corner what it is part of and how much shade there is. */
-type Worn = 'cloth' | 'leather' | 'flesh';
-const worn = (look: Look): look is Worn => look === 'cloth' || look === 'leather' || look === 'flesh';
+type Worn = 'cloth' | 'leather' | 'flesh' | 'sail';
+const worn = (look: Look): look is Worn => look === 'cloth' || look === 'leather' || look === 'flesh' || look === 'sail';
 
 /** What the shaders of one world share. */
 export interface Setting {
@@ -189,6 +189,13 @@ const skins: Record<Look, string> = {
   leather: /* glsl */ `
   s.colour = vec3(0.85 + 0.3 * fbm(p * 14.0));
   s.rough = 0.50 + 0.2 * noise(p * 40.0);`,
+  // Pale, with a band across it in the colour of the shape, as its spar and its straps have one. Those lie above the sheet.
+  sail: /* glsl */ `
+  float off = abs(p.z - 0.66 + 0.24 * sin(p.x * 1.7)) - 0.15 * sqrt(max(0.0, 1.0 - p.x * p.x / 2.3));
+  float band = max(1.0 - smoothstep(0.0, fwidth(off) + 0.002, off), step(0.5, p.y));
+  float seam = line(p.x + 0.25, 0.5, 0.012) * step(p.y, 0.5);
+  s.colour = mix(vec3(0.66, 0.60, 0.50) / vColor.rgb, vec3(1.0), band) * (0.93 + 0.14 * fbm(p * 5.0)) * (1.0 - 0.35 * seam);
+  s.rough = 0.8;`,
   // The hood keeps light of every kind from the eyes. The shine there goes in `mirrors`, since that doesn't ask for the colour.
   flesh: /* glsl */ `
   float hid = smoothstep(1.580, 1.606, p.y + 5.0 * p.x * p.x);
@@ -238,6 +245,13 @@ const mirrors: Partial<Record<Look, string>> = {
   paving: mirrored('vec2(0.0)', 0.26, 0.7),
   glass: mirrored('vec2(0.0)', 0.40, 0.45),
   water: mirrored('(vec2(noise(vec3(vHere.xz * 3.0, time * 0.7)), noise(vec3(vHere.zx * 3.0, time * 0.7 + 7.0))) - 0.5) * vec2(0.012, 0.035)', 0.22, 0.2),
+  // Thin enough for some of the light to come through from the other side.
+  sail: `
+  #if NUM_DIR_LIGHTS > 0
+  vec3 to = directionalLights[0].direction;
+  float glows = 0.4 * saturate(-dot(geometryNormal, to)) + 0.7 * pow(saturate(-dot(geometryViewDir, to)), 3.0);
+  reflectedLight.directDiffuse += directionalLights[0].color * glows * BRDF_Lambert(diffuseColor.rgb);
+  #endif`,
   flesh: 'reflectedLight.directSpecular *= s.colour.r; reflectedLight.indirectSpecular *= s.colour.r;',
 };
 
@@ -270,10 +284,13 @@ export function surface(look: Look, { name: world, forever }: World, setting: Se
       ${look === 'leaves' ? 'transformed += 0.02 * sin(time * vec3(1.7, 2.3, 1.3) + position.zxy * 3.0);' : ''}
       vHere = ${worn(look) ? 'rest' : 'position'}; vOut = normal; vPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
     );
+    // Further up, so that a skin can ask for the colour.
+    swap('fragmentShader', 'color_pars_fragment', '');
     swap(
       'fragmentShader',
       'common',
       `#include <common>
+      #include <color_pars_fragment>
       #define DOORS ${setting.toDoor.value.length}
       #define PAINT ${paints[world]}
       #define NEON vec3(1.0, 0.07, 0.46)

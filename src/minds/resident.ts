@@ -182,8 +182,8 @@ export class Resident implements Mind {
   private readonly known = new Map<Readonly<Body>, Known>();
   /** What it has said already. It never says anything twice. */
   private readonly said = new Set<string>();
-  /** When it looks at somebody again in passing, looks round for them, sees them to a door, and has time for them. */
-  private again = { glance: 0, round: 0, seeOff: 0, company: 0 };
+  /** When it looks at somebody again in passing, looks round for them, sees them to a door, has time for them, and waves back. */
+  private again = { glance: 0, round: 0, seeOff: 0, company: 0, wave: 0 };
   /** When it is time for a door again, and for which. */
   private due: number;
   private next = 0;
@@ -492,13 +492,17 @@ export class Resident implements Mind {
           known.greet = false;
           return this.tell(who, word.say);
         }
+        if (this.isWavedAt(who)) {
+          known.greet = false;
+          return this.waveBack(who);
+        }
         if (home && this.time > this.again.seeOff && doors.some((d) => this.headsFor(who, d))) return this.seeOff(who);
         // Nobody takes somebody in at once.
         if (look && known.greet) {
           known.greet = false;
           return this.greet(who);
         }
-        if (look && known.close > 1.2 && this.time > this.again.company) return this.keepCompany(who);
+        if (look && known.close > 1.2 && this.time > this.again.company) return this.untilWavedAt(who, this.keepCompany(who));
       }
       if (look && this.time > this.again.glance) {
         this.glance = { who, until: this.time + this.some(0.9, 1.8) };
@@ -506,6 +510,11 @@ export class Resident implements Mind {
       }
     }
     return null;
+  }
+
+  /** Whether somebody waves, and it hasn't just waved back. */
+  private isWavedAt({ waving }: Readonly<Body>): boolean {
+    return waving && this.time > this.again.wave;
   }
 
   /** Whether somebody has it before their eyes, so that they know who is talking. */
@@ -571,6 +580,21 @@ export class Resident implements Mind {
     yield* this.face(who, this.some(1.5, 2), { wave: true });
     yield* this.face(who, this.some(1.2, 2.5));
     Object.assign(this.again, { company: this.time + this.some(6, 10), glance: this.time + this.some(6, 12) });
+  }
+
+  private *waveBack(who: Readonly<Body>): Doing {
+    yield* this.face(who, 0.4);
+    yield* this.face(who, this.some(1.2, 1.8), { wave: true });
+    yield* this.face(who, this.some(0.8, 1.6));
+    // Nobody goes on waving for as long as somebody else does.
+    this.again.wave = this.time + this.some(4, 7);
+  }
+
+  private *untilWavedAt(who: Readonly<Body>, doing: Doing): Doing {
+    for (const wish of doing) {
+      if (this.isWavedAt(who)) return;
+      yield wish;
+    }
   }
 
   private *keepCompany(who: Readonly<Body>): Doing {

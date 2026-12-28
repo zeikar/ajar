@@ -51,7 +51,7 @@ interface Road {
   to: number;
   /** How high it is. */
   y?: number;
-  /** Where they stand along it, clear of where the pads throw people, so nobody flies into one. */
+  /** Where they stand along it. Nobody bumps into one: with a sail there is no telling where they fly. */
   arches?: readonly number[];
   /** Plates that make you faster. */
   dashes?: readonly number[];
@@ -80,7 +80,7 @@ function road({ from, to, y = 0, arches = [], dashes = [], leaps = [], roof }: R
 
 function arch(at: number, y: number): Box[] {
   const [inside, outside, top, thick] = [HALF + 0.65, HALF + 0.95, 7, 0.3];
-  const part = (z0: number, z1: number, from: number, to: number): Box => box('neon', [at, y + from, z0], [at + thick, y + to, z1]);
+  const part = (z0: number, z1: number, from: number, to: number): Box => ({ ...box('neon', [at, y + from, z0], [at + thick, y + to, z1]), bare: true });
   return [
     part(-outside, -inside, -THICK, top),
     part(inside, outside, -THICK, top),
@@ -143,12 +143,15 @@ export function lots(): { x: number; n: number }[] {
   return all;
 }
 
+/** How far from the middle of the road there is anything to bump into, in metres. */
+const BESIDE = 25;
+
 /** The city that the road goes through, close enough to rush past. What stands behind these is only in the picture. */
 const towers: Box[] = lots().flatMap(({ x, n }) =>
   [-1, 1].flatMap((side) => {
     // Clear of the block with the door.
     const near = x < 0 ? 13 : 9 + 5 * shaken(n, side, 6);
-    const [z0, z1] = [side * near, side * 25].sort((a, b) => a - b) as [number, number];
+    const [z0, z1] = [side * near, side * BESIDE].sort((a, b) => a - b) as [number, number];
     return tower([x, z0, x + 14.5, z1], -16 + 60 * shaken(n, side, 1) ** 1.6, n, side);
   }),
 );
@@ -159,7 +162,10 @@ export const neon: World = {
   // 2.5 m up, and more than 50 m far at full speed.
   jump: 7,
   run: { from: 8, top: 40, gain: 7 },
-  rewind: { below: -24, on: 'tower' },
+  // Along the road, away from the door, and faster than anybody runs.
+  wind: [55, 0, 0],
+  // A metre short of that, so that whoever looks on from behind them isn't among the towers further out either.
+  rewind: { below: -24, on: 'tower', within: [-Infinity, 1 - BESIDE, Infinity, BESIDE - 1] },
   forever: ROUND,
   doorways: [neonDoorway],
   solids: [

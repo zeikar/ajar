@@ -89,7 +89,7 @@ export class WorldScene {
   /** Whether somebody has moved since the shadows were drawn. */
   private moved = false;
 
-  constructor(private readonly world: World, private readonly ways: readonly Passage[], others: number, renderer: THREE.WebGLRenderer) {
+  constructor(private readonly world: World, private readonly ways: readonly Passage[], people: number, renderer: THREE.WebGLRenderer) {
     const { name } = world;
     this.setting = {
       time: { value: 0 },
@@ -124,9 +124,11 @@ export class WorldScene {
       this.scene.add(...light(name, 50, [-2, -3, 2]));
       this.add('cliff', islands()).castShadow = false;
       this.scene.add(motes(this.setting.time, [-13, 0.2, -9], [8, 6, 9], 260, new THREE.Color(0.7, 1.1, 2)));
+      // Over the island that only a sail gets to, or nobody would see it against the cliffs.
+      this.scene.add(motes(this.setting.time, [24.3, 0.8, -12.2], [5.9, 5, 5.4], 160, new THREE.Color(3.2, 1.7, 0.5)));
     }
     for (const way of ways) this.hangDoor(way);
-    for (let i = 0; i < others; i++) this.welcome();
+    for (let i = 0; i < people; i++) this.welcome();
     // Everything is drawn once at the start, so that nothing is left to load when you turn round or step through.
     this.scene.traverse((o) => (o.frustumCulled = false));
   }
@@ -220,6 +222,7 @@ export class WorldScene {
       if (!looks.has(of)) looks.set(of, Object.assign(surface(of, this.world, this.setting), { clippingPlanes: [cut] }));
       return looks.get(of)!;
     });
+    figure.lookOut(false);
     this.people.push({ figure, cut });
     this.scene.add(figure.object);
   }
@@ -236,9 +239,9 @@ export class WorldScene {
     return way ? { at: carry({ ...way, here: way.there, there: way.here, world: this.world }, feet), sill: way.here } : null;
   }
 
-  /** Before each picture: where the others are. */
-  place(others: readonly { feet: Pose; posture: Posture }[]): void {
-    for (const [i, { feet, posture }] of others.entries()) {
+  /** Before each picture: where everybody is, you first. */
+  place(people: readonly { feet: Pose; posture: Posture }[]): void {
+    for (const [i, { feet, posture }] of people.entries()) {
       const { figure, cut } = this.people[i]!;
       const { object } = figure;
       const here = this.standing(feet);
@@ -246,12 +249,17 @@ export class WorldScene {
       // The first time everybody is drawn everywhere, if only far below everything, so that nothing is left to load.
       object.visible = here !== null || !this.shaded;
       object.position.set(...(here?.at.at ?? [0, -1e3, 0]));
-      figure.hold(posture);
+      figure.hold(posture, !this.shaded);
       if (!here) continue;
       object.rotation.y = here.at.yaw;
       if (here.sill) cut.setFromNormalAndCoplanarPoint(new THREE.Vector3(...turn([0, 0, 1], here.sill.yaw)), new THREE.Vector3(...here.sill.at));
       else cut.set(new THREE.Vector3(0, 1, 0), 1e4);
     }
+  }
+
+  /** Whether the picture is seen out of your own head, which hides that and nothing else: its shadow stays. */
+  lookOut(own: boolean): void {
+    this.people[0]!.figure.lookOut(own);
   }
 
   /** Before each picture: what time it is, where the eye is, and how far the doors are open. Says whether the shadows have to be drawn anew. */

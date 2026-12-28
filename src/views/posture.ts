@@ -129,6 +129,17 @@ export class Bearing {
   private flies = 0;
   private falls = 0;
   private waves = 0;
+  /** Whether the arms are up, the left one and the right one. */
+  lifted: readonly boolean[] = [false, false];
+  /**
+   * How far your own eyes take your arms along, in radians up. If those stayed where they are, looking down would show
+   * that they come out of nothing. Up at a sail they do stay, or the hands would leave it.
+   */
+  along = 0;
+  /** How far the sail is up. */
+  sails = 0;
+  /** How fast the air goes by the sail, as the look sees it. */
+  readonly air = vector();
   private wave = 0;
   private weight = 1;
   /** The speed it had a moment ago, and how it leans for that and for the one it has. */
@@ -138,7 +149,7 @@ export class Bearing {
   private readonly sink = { at: 0, speed: 0 };
   /** How far the hips have to come down for the legs to reach the ground. */
   private low = 0;
-  private time = 0;
+  time = 0;
   private readonly before = vector();
 
   /** Once for every picture. */
@@ -161,6 +172,8 @@ export class Bearing {
     this.footfall = this.landing = 0;
 
     this.pass(moved[0], moved[2], round_);
+    this.sails = clamp(this.sails + (body.sailing ? dt : -dt) / 0.4);
+    this.air.set(...turn(minus(body.world.wind ?? [0, 0, 0], body.velocity), -body.yaw));
     this.weight += (body.world.gravity / EARTH - this.weight) * soon(dt, 2.5);
     const speed = hypot(v.x, v.z);
     const light = sqrt(1 / this.weight);
@@ -452,6 +465,8 @@ export class Bearing {
 
     this.waves = clamp(this.waves + (waving ? dt : -dt) / 0.3);
     this.wave = this.waves ? this.wave + dt : 0;
+    this.lifted = [this.sails > 0, this.sails > 0 || this.waves > 0];
+    this.along = mix(pitch, min(0, pitch), ease(0, 0.6, this.sails));
     for (const foot of feet) {
       this.leg(foot, pelvis, at);
       this.arm(foot, spine, ribs, { swings: cos(right + foot.side * PI) * heading, runs, leaps, speed, breath, falls: this.falls });
@@ -515,6 +530,7 @@ export class Bearing {
     let inward = 0.12 + 0.3 * runs;
     let bend = 0.24 + 0.02 * sin(own) + walks * (0.12 + 0.16 * swings) + runs * (1.05 - 0.5 * leaps);
     let wrist = 0.06;
+    let twist = 0;
     ahead = mix(ahead, 0.15 - 0.55 * leaps + 0.12 * sin(own * 2) + out * 0.12, flies);
     aside = mix(aside, 0.62 + 0.5 * falls + 0.3 * leaps + 0.06 * sin(own * 2.3), flies);
     inward = mix(inward, -0.2, flies);
@@ -523,16 +539,22 @@ export class Bearing {
     if (side === 1 && this.waves) {
       const w = ease(0, 1, this.waves);
       const beat = this.wave * 2 * PI * 2;
-      ahead = mix(ahead, 0.22, w);
-      aside = mix(aside, 1.12, w);
-      inward = mix(inward, -1.35, w);
-      bend = mix(bend, 2.02 + 0.32 * sin(beat), w);
+      // Out in front, where it is before your own eyes too.
+      ahead = mix(ahead, 1.62, w);
+      aside = mix(aside, 0.88, w);
+      inward = mix(inward, 0.5, w);
+      bend = mix(bend, 1.36 + 0.25 * sin(beat), w);
       wrist = mix(wrist, 0.2 * sin(beat - 0.8), w);
+      twist = 0.6 * w;
       this.open[1] = mix(this.open[1], 1, w);
     }
+    // Both hands up on the straps.
+    const s = ease(0, 0.6, this.sails);
+    [ahead, aside, inward, bend, wrist, twist] = [mix(ahead, 2.45, s), mix(aside, 0.38, s), mix(inward, 0, s), mix(bend, 0.3, s), mix(wrist, 0, s), mix(twist, 0, s)];
+    this.open[side] *= 1 - s;
     const joint = sided(JOINT.shoulder, side);
     const shoulder = this.from(spine, ribs, JOINT.chest, joint);
-    shoulder.y += 0.035 * ease(0.4, 1.3, aside) + 0.003 * breath * (1 - walks);
+    shoulder.y += 0.035 * ease(0.4, 1.3, aside) + 0.003 * breath * (1 - walks) + 0.03 * s;
     const arm = about(about(about(spine.clone(), X, ahead), Z, out * aside), Y, out * inward);
     this.set(limb(LIMB.arm, side), arm, shoulder, joint);
     const elbow = this.from(arm, shoulder, joint, sided(JOINT.elbow, side));
@@ -540,7 +562,7 @@ export class Bearing {
     const forearm = about(arm, X, bend);
     this.set(limb(LIMB.forearm, side), forearm, elbow, sided(JOINT.elbow, side));
     const hand = this.from(forearm, elbow, sided(JOINT.elbow, side), sided(JOINT.wrist, side));
-    this.set(limb(LIMB.hand, side), about(forearm, X, wrist), hand, sided(JOINT.wrist, side));
+    this.set(limb(LIMB.hand, side), about(about(forearm, X, wrist), Y, out * twist), hand, sided(JOINT.wrist, side));
   }
 
   /** Where a joint is, given how the bone before it is turned and where that begins. */

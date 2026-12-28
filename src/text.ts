@@ -1,6 +1,7 @@
 const en = {
   look: 'Click to look around',
-  keys: 'WASD to walk · Space to jump · Esc to let go of the mouse · Best with sound',
+  keys: 'WASD to walk · Space to jump · hold E for the sail · Best with sound',
+  you: 'C for another coat · V to see yourself · F to wave · Esc to let go of the mouse',
   someone: "Someone lives on the plaza. They aren't a real person.",
   /** What whoever lives on the plaza says to you when you come back out of a door: `soon` if you were hardly gone. */
   back: {
@@ -18,7 +19,8 @@ const en = {
 
 const ko: typeof en = {
   look: '클릭하면 마우스로 둘러볼 수 있어요',
-  keys: 'WASD 걷기 · Space 점프 · Esc 마우스 놓기 · 소리를 켜면 더 좋아요',
+  keys: 'WASD 걷기 · Space 점프 · E 꾹 눌러 돛 펴기 · 소리를 켜면 더 좋아요',
+  you: 'C 코트 갈아입기 · V 내 모습 보기 · F 손 흔들기 · Esc 마우스 놓기',
   someone: '광장에 누군가 살아요. 진짜 사람은 아니에요.',
   back: {
     low: {

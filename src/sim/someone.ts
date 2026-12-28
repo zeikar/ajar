@@ -17,13 +17,25 @@ const GRIP = 3;
 const SLIDE = 0.8;
 /** Metres per second squared that a body can steer with in the air. */
 const AIR = 3;
+/**
+ * A sail held up over the head, whatever world it is in. `hold` is how much of a fall it takes away, in shares a second:
+ * so where there is less weight it sinks slower. `glide` is how fast a body can steer under it, in metres per second.
+ * `gust` is how a wind gets hold of it: in shares of what the body is slower by, a second, and in metres per second squared at most.
+ */
+const SAIL = { hold: 2.45, glide: 7, gust: { share: 0.35, most: 10 } };
+/**
+ * Within how many metres of a door there is no room for it, and how many seconds before that a body begins to fold it.
+ * It is so much further off before it is up again, or whoever stops there would fold and open it by turns.
+ */
+const NARROW = { near: 2.5, before: 0.4, again: 2 };
 /** How high above a pad it still gets hold of a body, in metres: higher than any jump there, so that nobody misses it for joy. */
 const REACH = 3;
 /**
  * In steps. `runUp` is how long before a fall it leads back to, so that there is a run-up for the next try, also for
- * whoever falls again and again, each time a little slower. For the last `slow` of them it goes back no faster than it came.
+ * whoever falls again and again, each time a little slower. For the last `slow` of them it goes back no faster than it came,
+ * before that twice as fast, and faster still where there are more than `long` left, after a long flight.
  */
-const REWIND = { runUp: 2 / DT, slow: 0.5 / DT };
+const REWIND = { runUp: 2 / DT, slow: 0.5 / DT, long: 3 / DT };
 const STEEPEST = Math.PI / 2 - 0.02;
 /** Closer than this counts as touching, not as being inside. */
 const SKIN = 1e-4;
@@ -44,6 +56,8 @@ export interface Intent {
   wave: boolean;
   /** The words, for as long as it takes to say them. */
   say?: string;
+  /** To hold the sail up, for as long as it goes on. */
+  sail?: boolean;
 }
 
 /** What a mind gets back. */
@@ -66,10 +80,15 @@ export interface Body extends Pose {
   on: Stuff | null;
   waving: boolean;
   saying: string | null;
+  /** Whether it has its sail up. */
+  sailing: boolean;
 }
 
 const clamp = (x: number, low: number, high: number): number => Math.min(high, Math.max(low, x));
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** What a wind that is so much faster than a body does to its sail. */
+const gust = (faster: number): number => clamp(SAIL.gust.share * faster, 0, SAIL.gust.most);
 
 /** The way out of a box for an upright cylinder, seen from above: how deep it is in, and which way is out. */
 function overlap(b: Box, x: number, z: number): { depth: number; out: [number, number] } | null {
@@ -115,7 +134,7 @@ export class Someone {
     private readonly round: Surroundings,
     start: Pose,
   ) {
-    this.body = { ...start, velocity: [0, 0, 0], on: null, waving: false, saying: null };
+    this.body = { ...start, velocity: [0, 0, 0], on: null, waving: false, saying: null, sailing: false };
     this.was = start;
   }
 
@@ -129,7 +148,7 @@ export class Someone {
   }
 
   /** `shove` is how others push it aside, in metres per second. */
-  step({ walk, look, jump, wave, say }: Intent, shove: Vec): void {
+  step({ walk, look, jump, wave, say, sail }: Intent, shove: Vec): void {
     const body = this.body;
     const was = { world: body.world, at: body.at, yaw: body.yaw, pitch: body.pitch };
     this.back = null;
@@ -137,8 +156,10 @@ export class Someone {
     this.was = was;
     this.thrown = false;
     body.saying = say ?? null;
+    body.sailing = !!sail && !this.rewinding && this.hasRoom();
     if (this.rewinding) return this.goBack();
     this.push(walk);
+    this.sail();
     if (jump && body.on) body.velocity = [body.velocity[0], body.world.jump ?? JUMP, body.velocity[2]];
     body.waving = wave;
     this.moveAcross(shove);
@@ -163,11 +184,11 @@ export class Someone {
   }
 
   private push(walk: Intent['walk']): void {
-    const { velocity: v, on, yaw, world } = this.body;
+    const { velocity: v, on, yaw, world, sailing } = this.body;
     const far = Math.hypot(walk.right, walk.ahead);
     // In the air nothing slows a body down but its own steering.
     if (!on && far === 0) return;
-    const { from, top, gain } = world.run ?? { from: WALK, top: WALK, gain: 0 };
+    let { from, top, gain } = world.run ?? { from: WALK, top: WALK, gain: 0 };
     let way = turn([walk.right / Math.max(1, far), 0, -walk.ahead / Math.max(1, far)], yaw);
     if (world.run && on && this.wall) {
       // Whoever runs into a wall or a rail at a slant runs on along it, or it would take the speed it took so long to get.
@@ -178,6 +199,13 @@ export class Someone {
     }
     /** How fast it is going the way it wants to go. */
     const going = far && (v[0] * way[0] + v[2] * way[2]) / Math.min(1, far);
+    if (sailing && !on) from = Math.max(from, SAIL.glide);
+    if (sailing && on && far && world.wind) {
+      // Feet that go with the wind get as fast as it is. Against it they don't notice the sail.
+      const swept = (world.wind[0] * way[0] + world.wind[2] * way[2]) / Math.min(1, far);
+      top = Math.max(top, swept);
+      gain += gust(swept - going);
+    }
     const pace = on ? Math.min(top, Math.max(from, going + gain * DT)) : Math.max(from, going);
     const [dx, dz] = [way[0] * pace - v[0], way[2] * pace - v[2]];
     const off = Math.hypot(dx, dz);
@@ -187,6 +215,23 @@ export class Someone {
     const most = (on ? hold * world.gravity : AIR) * DT;
     const share = off > most ? most / off : 1;
     this.body.velocity = [v[0] + dx * share, v[1], v[2] + dz * share];
+  }
+
+  private hasRoom(): boolean {
+    const { world, at, velocity, sailing } = this.body;
+    const far = NARROW.near + NARROW.before * Math.hypot(velocity[0], velocity[2]) + (sailing ? 0 : NARROW.again);
+    return world.doorways.every((d) => Math.hypot(...seenFrom(d, at)) > far);
+  }
+
+  /** Off the ground: a fall gets slow, and the wind takes the body along. */
+  private sail(): void {
+    const { velocity: v, on, world, sailing } = this.body;
+    if (!sailing || on) return;
+    const [wx, , wz] = world.wind ?? [0, 0, 0];
+    const wind = Math.hypot(wx, wz);
+    const [x, z] = wind ? [wx / wind, wz / wind] : [0, 0];
+    const more = gust(wind - (v[0] * x + v[2] * z)) * DT;
+    this.body.velocity = [v[0] + x * more, v[1] - Math.min(0, v[1]) * SAIL.hold * DT, v[2] + z * more];
   }
 
   private moveAcross(shove: Vec): void {
@@ -273,7 +318,8 @@ export class Someone {
     const { at, on, world } = this.body;
     const { trail } = this;
     if (!world.rewind) return;
-    const fell = on === world.rewind.on || at[1] < world.rewind.below;
+    const { on: onto, below, within: [x0, z0, x1, z1] } = world.rewind;
+    const fell = on === onto || at[1] < below || at[0] < x0 || at[0] > x1 || at[2] < z0 || at[2] > z1;
     const held = on !== null && !fell && !this.thrown;
     trail.push({ at, on: held });
     // It starts on ground that holds, so that a fall leads back neither into the one before nor to where a pad throws.
@@ -295,7 +341,7 @@ export class Someone {
   /** The way it came, faster, and without anything that could be in the way. */
   private goBack(): void {
     const { body, trail } = this;
-    trail.length = Math.max(1, trail.length - (trail.length > REWIND.slow ? 2 : 1));
+    trail.length = Math.max(1, trail.length - (trail.length > REWIND.slow ? Math.max(2, Math.ceil((2 * trail.length) / REWIND.long)) : 1));
     const { at } = trail.at(-1)!;
     this.rewinding = trail.length > 1;
     body.velocity = this.rewinding ? [(at[0] - body.at[0]) / DT, (at[1] - body.at[1]) / DT, (at[2] - body.at[2]) / DT] : [0, 0, 0];

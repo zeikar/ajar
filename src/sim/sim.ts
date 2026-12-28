@@ -38,6 +38,8 @@ function inSight(solids: readonly Box[], a: Vec, b: Vec): boolean {
 export class Sim implements Surroundings {
   readonly you: Someone;
   readonly others: readonly Someone[];
+  /** You, and then the others. */
+  readonly everybody: readonly Someone[];
   private time = 0;
   private readonly solids = new Map<World, readonly Box[]>();
   private readonly passages = new Map<World, readonly Passage[]>();
@@ -51,7 +53,7 @@ export class Sim implements Surroundings {
     const home = (d: Doorway): World => worlds.find((w) => w.doorways.includes(d))!;
     for (const world of worlds) {
       const leaves = doors.filter((d) => world.doorways.includes(d.inner)).map((d) => openLeaf(d.inner));
-      this.solids.set(world, [...world.solids, ...world.doorways.flatMap(frame), ...leaves]);
+      this.solids.set(world, [...world.solids.filter((b) => !b.bare), ...world.doorways.flatMap(frame), ...leaves]);
       this.passages.set(
         world,
         doors.flatMap((door) =>
@@ -64,6 +66,7 @@ export class Sim implements Surroundings {
     }
     this.you = new Someone(this, start);
     this.others = others.map((pose) => new Someone(this, pose));
+    this.everybody = [this.you, ...this.others];
   }
 
   waysOut(of: World): readonly Passage[] {
@@ -105,12 +108,12 @@ export class Sim implements Surroundings {
       const far = Math.hypot(x, z);
       return Math.hypot(far, y) < HEARD || (-z > ASIDE * far && inSight(this.solidsOf(world), eye, [body.at[0], body.at[1] + BODY.eye, body.at[2]]));
     };
-    return { at, yaw, pitch, stands: on !== null, doorways: world.doorways, others: [this.you, ...this.others].filter((o) => o !== who && seen(o)).map((o) => o.body) };
+    return { at, yaw, pitch, stands: on !== null, doorways: world.doorways, others: this.everybody.filter((o) => o !== who && seen(o)).map((o) => o.body) };
   }
 
   step(intent: Intent, ...others: readonly Intent[]): void {
     this.time += DT;
-    const all = [this.you, ...this.others];
+    const all = this.everybody;
     // All of them first, so that it makes no difference who steps before whom.
     const shoves = all.map((one) => this.shove(one, all));
     all.forEach((one, i) => one.step([intent, ...others][i]!, shoves[i]!));
@@ -144,7 +147,7 @@ export class Sim implements Surroundings {
   /** How far the leaf of a door is open, in radians: as far as whoever is nearest to it has it. */
   leafOf(door: Door, between: number): number {
     return Math.max(
-      ...[this.you, ...this.others].flatMap((one) => {
+      ...this.everybody.flatMap((one) => {
         const { world, at } = one.eye(between);
         return [door.outer, door.inner].filter((d) => world.doorways.includes(d)).map((d) => leafAngle(d, at));
       }),

@@ -9,12 +9,14 @@ export interface Box {
   max: Vec;
   of: Stuff;
   throws?: Throw;
+  /** Light and nothing else: it holds nobody up and stops nobody. */
+  bare?: true;
 }
 
 /**
  * What a pad does to whoever comes over it: off they go along one axis, that fast. Without `up` they stay on the ground,
- * and go on the way they were going. With it they fly, and only those who go the way that `ahead` says: the others would
- * go up in the middle of a road, into an arch.
+ * and go on the way they were going. With it they fly, and only those who go the way that `ahead` says: for the
+ * others there is nothing to come down on.
  */
 export interface Throw {
   axis: 0 | 2;
@@ -40,8 +42,13 @@ export interface World {
   jump?: number;
   /** Where running builds up: the speed of the first steps and the most there is, in metres per second, and how much is gained in a second. */
   run?: { from: number; top: number; gain: number };
-  /** Where a fall runs backwards, up to where you were before it: once you are that far down, or have come down on that. */
-  rewind?: { below: number; on?: Stuff };
+  /** Metres per second. Only a sail feels it. */
+  wind?: Vec;
+  /**
+   * Where a fall runs backwards, up to where you were before it: once you are that far down, or have come down on that,
+   * or have flown out of `within`, which is x0, z0, x1, z1 from above. Past it there is only what the picture has.
+   */
+  rewind?: { below: number; on?: Stuff; within: readonly [number, number, number, number] };
   /** Where +x never ends: whoever comes to the end of that stretch is back at its beginning. Everything within sight of the two has to be the same. */
   forever?: { from: number; length: number };
   solids: readonly Box[];

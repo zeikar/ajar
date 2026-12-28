@@ -109,8 +109,8 @@ Each step waits until the one before it is fun.
 1. **The door.** The plaza, two worlds, alone. Done.
 2. **Someone to talk to.** Somebody lives on the plaza, with a body and a small scripted mind, and goes through the doors like you. It notices you: it sees where you go, stays about for a while, and has a word for you when you are back, out of a few that are written down. Next you can say something back, first to written answers, and then an AI thinks for it, talks, and remembers what it saw. A small server appears there, to keep the model's key and count what it costs.
 3. **Race yourself.** A line across the neon road. Run over it and a streak of light runs with you from then on, which is you on your best run.
-4. **Someone to be.** A body you choose, with a shadow and a reflection, the same one in every world.
-5. **Something in your hand.** One thing that every world answers in its own way, such as a sail: worth little on the plaza, a flight on the islands, a gale at your back on the neon road.
+4. **Someone to be.** A body with a shadow and a reflection, the same one in every world, in a coat you choose. You see out of its eyes, and from behind it when you want to. There is one body and six coats so far.
+5. **Something in your hand.** One thing that every world answers in its own way. It is a sail: worth little on the plaza, a flight on the islands, a gale at your back on the neon road. It knows none of them. Each world has its weight and its wind, and the sail is the same.
 6. **Someone else.** Send a link and a friend is standing on the plaza too, a handful of people at most.
 7. **More worlds.** They come as files that say what a world is and what its rules are, behind a door kept for guests. Our own are made that way first.
 8. **Your machine.** Bring a Bay One blueprint onto the plaza and drive it through the doors. The same car on low gravity is a different car.
@@ -129,4 +129,4 @@ A painted picture can be tried at any point after step 1, since it changes nothi
 
 Each of these is asked about again when its step comes.
 
-VR, Unity, multiplayer, avatars, accounts, an economy, quests, chat, a world editor, world models, an AI that thinks for whoever lives on the plaza. The two seams are there for the models; the models themselves wait. The browser is for finding out quickly whether the door works. A headset can come later without leaving it, through WebXR, so distances are in real metres from the first day.
+VR, Unity, multiplayer, more bodies than the one, accounts, an economy, quests, chat, a world editor, world models, an AI that thinks for whoever lives on the plaza. The two seams are there for the models; the models themselves wait. The browser is for finding out quickly whether the door works. A headset can come later without leaving it, through WebXR, so distances are in real metres from the first day.

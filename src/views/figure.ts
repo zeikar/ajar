@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import type { Someone } from '../sim/someone';
+import { BODY } from '../sim/someone';
 import type { Vec } from '../sim/world';
-import { BONE, ease, JOINT, LIMB, limb, mix, put } from './bones';
+import { BONE, ease, facing, JOINT, LIMB, limb, mix, put } from './bones';
+import type { Dye } from './coats';
+import { RUST } from './coats';
 import { hanging, LINKS, ROUND, ROWS, WAIST } from './cloth';
 import { Bearing } from './posture';
+import { Sail } from './sail';
 import type { Look } from './surfaces';
 
 const { sin, cos, min, max, hypot, abs, PI, floor } = Math;
@@ -11,9 +15,7 @@ const { sin, cos, min, max, hypot, abs, PI, floor } = Math;
 const bump = (x: number, at: number, wide: number): number => Math.exp(-(((x - at) / wide) ** 2));
 
 const COLOUR = {
-  coat: [0.52, 0.115, 0.027],
-  lining: [0.012, 0.115, 0.125],
-  scarf: [0.62, 0.49, 0.34],
+  ...RUST,
   trousers: [0.05, 0.04, 0.038],
   boots: [0.115, 0.052, 0.03],
   soles: [0.05, 0.026, 0.017],
@@ -48,6 +50,8 @@ interface Sheet {
   at(v: number, u: number): Vec;
   colour(p: Vec, v: number, u: number): Vec;
   hold(p: Vec, v: number, u: number): Hold;
+  /** What it is made of, if people differ in it. */
+  dye?: keyof Dye;
 }
 
 /** The body as it stands straight, sheet by sheet: rows of points with triangles between them. */
@@ -56,11 +60,13 @@ class Pattern {
   readonly colours: number[] = [];
   readonly holds: number[] = [];
   readonly corners: number[] = [];
-  /** Where the triangles of each look begin. */
-  readonly groups: { look: Look; start: number }[] = [];
+  /** Where the triangles of each look begin, and which arm they are part of, if any. */
+  readonly groups: { look: Look; start: number; arm: 0 | 1 | null }[] = [];
+  /** Which points are dyed with what. */
+  readonly dyed: { from: number; to: number; dye: keyof Dye }[] = [];
 
-  look(look: Look): void {
-    this.groups.push({ look, start: this.corners.length });
+  look(look: Look, arm: 0 | 1 | null = null): void {
+    this.groups.push({ look, start: this.corners.length, arm });
   }
 
   get count(): number {
@@ -68,7 +74,7 @@ class Pattern {
   }
 
   /** `mirrored` makes a left one of a right one. Says where its points begin. */
-  add({ rows, points, round = false, inside = false, at, colour, hold }: Sheet, mirrored = false): number {
+  add({ rows, points, round = false, inside = false, at, colour, hold, dye }: Sheet, mirrored = false): number {
     const first = this.count;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < points; c++) {
@@ -79,6 +85,7 @@ class Pattern {
         this.holds.push(...hold(p, v, u));
       }
     }
+    if (dye) this.dyed.push({ from: first, to: this.count, dye });
     const corners: number[] = [];
     for (let r = 1; r < rows; r++) {
       for (let c = 0; c < (round ? points : points - 1); c++) {
@@ -201,17 +208,17 @@ function cut(): { pattern: Pattern; marks: Marks } {
   const marks: Marks = { outer: 0, lining: 0, rim: 0, tail: 0, hands: [], open: [] };
   pattern.look('cloth');
   dress(pattern, marks);
+  for (const side of [1, 0] as const) trousers(pattern, side);
   hood(pattern);
   scarf(pattern, marks);
-  for (const side of [1, 0] as const) trousers(pattern, side);
   pattern.look('leather');
-  for (const side of [1, 0] as const) {
-    boot(pattern, side);
-    marks.hands.push(glove(pattern, side, marks.open));
-  }
+  for (const side of [1, 0] as const) boot(pattern, side);
   pattern.look('flesh');
   face(pattern);
   for (const side of [1, 0] as const) {
+    pattern.look('leather', side);
+    marks.hands.push(glove(pattern, side, marks.open));
+    pattern.look('flesh', side);
     pattern.add({
       rows: 15,
       points: 12,
@@ -237,6 +244,7 @@ function dress(pattern: Pattern, marks: Marks): void {
   marks.outer = pattern.add({
     rows: LENGTH,
     points: WIDTH,
+    dye: 'coat',
     at,
     // Darker where the scarf lies on it, and the seam along its edges shows.
     colour: (p, v, u) => {
@@ -249,16 +257,18 @@ function dress(pattern: Pattern, marks: Marks): void {
   marks.lining = pattern.add({
     rows: SKIRT + 1,
     points: WIDTH,
+    dye: 'lining',
     inside: true,
     at: (v, u) => hanging(u, v),
     colour: (_, v) => dim(COLOUR.lining, mix(0.35, 1, v)),
     hold,
   });
-  marks.rim = pattern.add({ rows: rim.length, points: 2, at: () => [0, 0, 0], colour: () => dim(COLOUR.coat, 0.95), hold });
+  marks.rim = pattern.add({ rows: rim.length, points: 2, dye: 'coat', at: () => [0, 0, 0], colour: () => dim(COLOUR.coat, 0.95), hold });
   // Closed at the waist, or whoever looks up under the coat would see the sky through it.
   pattern.add({
     rows: 4,
     points: 24,
+    dye: 'lining',
     round: true,
     inside: true,
     at: (v, u) => [-sin(2 * PI * u) * 0.132 * cos((v * PI) / 2), WAIST + 0.05 * sin((v * PI) / 2), 0.012 - cos(2 * PI * u) * 0.108 * cos((v * PI) / 2)],
@@ -270,6 +280,7 @@ function dress(pattern: Pattern, marks: Marks): void {
     pattern.add({
       rows: 21,
       points: 5,
+      dye: 'lining',
       round: true,
       at: (v, u) => {
         const [a, b] = [-2 * PI * v, 2 * PI * u];
@@ -305,7 +316,7 @@ function lined(v: number, u: number): Vec {
 
 function hood(pattern: Pattern): void {
   const hold = ([, y]: Vec): Hold => [BONE.head, BONE.neck, ease(1.52, 1.44, y)];
-  const round = { points: 34, round: true, hold };
+  const round = { points: 34, round: true, hold, dye: 'coat' as const };
   pattern.add({
     ...round,
     rows: 16,
@@ -330,6 +341,7 @@ function scarf(pattern: Pattern, marks: Marks): void {
     pattern.add({
       rows: 34,
       points: 11,
+      dye: 'scarf',
       round: true,
       at: (v, u) => {
         const [a, b] = [2 * PI * v, 2 * PI * u];
@@ -354,6 +366,7 @@ function scarf(pattern: Pattern, marks: Marks): void {
   wrap(0.094, 0.084, 1.48, 0.034, 0.042, 0.044, 3.2, 0.4);
   marks.tail = pattern.add({
     ...TAIL,
+    dye: 'scarf',
     round: true,
     at: (v, u) => [0.07 * cos(2 * PI * u), 1.4 - v * 0.5, -0.013 * sin(2 * PI * u)],
     colour: (_, v, u) => dim(COLOUR.scarf, mix(0.6, 1, ease(0, 0.2, v)) * (1 - 0.1 * abs(cos(2 * PI * u)))),
@@ -581,32 +594,6 @@ const open = ((): { points: Float32Array; normals: Float32Array } => {
   return { points: new Float32Array(other.points), normals: other.normals() };
 })();
 
-/** The way the points of a sheet face, by those round them. */
-function facing(points: Float32Array, normals: Float32Array, from: number, rows: number, wide: number, round: boolean): void {
-  for (let r = 0; r < rows; r++) {
-    const up = r > 0 ? wide * 3 : 0;
-    const down = r < rows - 1 ? wide * 3 : 0;
-    for (let c = 0; c < wide; c++) {
-      const at = (from + r * wide + c) * 3;
-      const left = c > 0 ? 3 : round ? 3 - wide * 3 : 0;
-      const right = c < wide - 1 ? 3 : round ? 3 - wide * 3 : 0;
-      const ux = points[at + down]! - points[at - up]!;
-      const uy = points[at + down + 1]! - points[at - up + 1]!;
-      const uz = points[at + down + 2]! - points[at - up + 2]!;
-      const vx = points[at + right]! - points[at - left]!;
-      const vy = points[at + right + 1]! - points[at - left + 1]!;
-      const vz = points[at + right + 2]! - points[at - left + 2]!;
-      const x = uy * vz - uz * vy;
-      const y = uz * vx - ux * vz;
-      const z = ux * vy - uy * vx;
-      const far = Math.sqrt(x * x + y * y + z * z) || 1;
-      normals[at] = x / far;
-      normals[at + 1] = y / far;
-      normals[at + 2] = z / far;
-    }
-  }
-}
-
 /** The weights of the four points before and after a place on a curve. */
 const weights = (s: number): number[] => [0, 1, 2, 3].map((k) => curve(...([0, 1, 2, 3].map((n) => (n === k ? 1 : 0)) as [number, number, number, number]), s));
 const across = Array.from({ length: WIDTH }, (_, c) => {
@@ -637,10 +624,19 @@ class Flesh {
   constructor() {
     const { geometry } = this;
     for (const [name, of] of [['position', this.points], ['normal', this.normals]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(of, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setAttribute('color', new THREE.BufferAttribute(still.colours, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(still.colours.slice(), 3));
     geometry.setAttribute('rest', new THREE.BufferAttribute(still.points, 3));
     geometry.setIndex(pattern.corners);
     pattern.groups.forEach(({ start }, i) => geometry.addGroup(start, (pattern.groups[i + 1]?.start ?? pattern.corners.length) - start, i));
+  }
+
+  wear(what: Dye): void {
+    const colours = this.geometry.getAttribute('color');
+    for (const { from, to, dye } of pattern.dyed) {
+      // The shades of a coat are shares of its colour.
+      for (let i = from * 3; i < to * 3; i++) colours.array[i] = (still.colours[i]! * what[dye][i % 3]!) / RUST[dye][i % 3]!;
+    }
+    colours.needsUpdate = true;
   }
 
   fit(bearing: Bearing): void {
@@ -790,23 +786,71 @@ class Flesh {
 /** How somebody holds themselves, and the shape that this gives their body, worked out once for every picture. */
 export class Posture extends Bearing {
   readonly flesh = new Flesh();
+  readonly sail = new Sail();
+
+  constructor(what: Dye = RUST) {
+    super();
+    this.wear(what);
+  }
+
+  wear(what: Dye): void {
+    this.flesh.wear(what);
+    this.sail.wear(what);
+  }
 
   override follow(one: Someone, between: number, now: number): void {
     super.follow(one, between, now);
     this.flesh.fit(this);
+    this.sail.fit(this);
   }
 }
 
+/** Paints nothing. What it is on casts its shadow all the same. */
+const unpainted = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
+/** Not even that. */
+const left = new THREE.MeshBasicMaterial({ visible: false });
+
 /** The body of somebody as Three.js draws it: its origin is between the feet, and it looks towards -z. */
 export class Figure {
-  readonly object: THREE.Mesh;
+  readonly object: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>;
+  private readonly sail: THREE.Mesh;
+  private readonly whole: THREE.Material[];
+  private readonly nothing: THREE.Material[];
+  private readonly cloth: THREE.Material;
+  /** What whoever looks out of this head sees of it: the arms and the sail, which turn with the eyes. */
+  private readonly own = new THREE.Group();
+  private readonly arms: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>;
+  private readonly held: THREE.Mesh;
 
   constructor(look: (of: Look) => THREE.Material) {
-    this.object = new THREE.Mesh(new THREE.BufferGeometry(), pattern.groups.map((g) => look(g.look)));
-    this.object.castShadow = this.object.receiveShadow = true;
+    this.whole = pattern.groups.map((g) => look(g.look));
+    this.nothing = this.whole.map(() => unpainted);
+    this.cloth = look('sail');
+    this.object = new THREE.Mesh(new THREE.BufferGeometry(), this.whole);
+    this.sail = new THREE.Mesh(new THREE.BufferGeometry(), this.cloth);
+    this.arms = new THREE.Mesh(new THREE.BufferGeometry(), [...this.nothing]);
+    this.held = new THREE.Mesh(new THREE.BufferGeometry(), this.cloth);
+    for (const mesh of [this.object, this.sail]) mesh.castShadow = true;
+    for (const mesh of [this.object, this.sail, this.arms, this.held]) mesh.receiveShadow = true;
+    this.own.position.y = BODY.eye;
+    for (const mesh of [this.arms, this.held]) mesh.position.y = -BODY.eye;
+    this.own.add(this.arms, this.held);
+    this.object.add(this.sail, this.own);
   }
 
-  hold({ flesh }: Posture): void {
-    this.object.geometry = flesh.geometry;
+  /** `load` is for the first time, when everything has to be drawn. */
+  hold({ flesh, sail, lifted, along }: Posture, load: boolean): void {
+    this.object.geometry = this.arms.geometry = flesh.geometry;
+    this.sail.geometry = this.held.geometry = sail.geometry;
+    this.sail.visible = this.held.visible = sail.open > 0 || load;
+    this.own.rotation.x = along;
+    for (const [i, { arm }] of pattern.groups.entries()) this.arms.material[i] = arm !== null && (lifted[arm] || load) ? this.whole[i]! : left;
+  }
+
+  /** Whoever looks out of this head sees only the arms, and only when they are up: from there the rest is an empty coat. */
+  lookOut(own: boolean): void {
+    this.object.material = own ? this.nothing : this.whole;
+    this.sail.material = own ? unpainted : this.cloth;
+    this.own.visible = own;
   }
 }

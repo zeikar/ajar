@@ -47,6 +47,8 @@ export const low: World = {
     box('rock', [3, BED, -4], [10, -0.4, 4]),
     box('rock', [6, BED, 10.5], [12, 1.2, 16]),
     box('rock', [-5, BED, 12], [0.5, 2.6, 18]),
+    // Under the moon, and too far for any jump. A sail gets there.
+    box('rock', [24, BED, -12.5], [30.5, 0.6, -6.5]),
     // The way up from the bottom.
     box('ledge', [0.5, BED, -12], [4, -7, -8.5]),
     box('ledge', [-3, BED, -12], [0.5, -5, -8.5]),

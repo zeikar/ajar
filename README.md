@@ -2,7 +2,7 @@
 
 **A Journey Across Realities.** A plaza in the browser with doors that stand a little open. Behind each is a world with its own rules, and you walk through.
 
-It is an early prototype, out to answer one question: does walking through a door feel like going somewhere? So far there is the plaza and two doors: one to islands of rock under a blue moon with a sixth of the gravity, and one to a neon city at night, with a road that never ends and makes you faster and faster. Somebody lives on the plaza, who strolls about, waves when you come near, and goes through the doors too. If they see you go in at a door, they stay about for a while, and have a word for you when you are back. Nobody plays them: they follow a small script. [`VISION.md`](VISION.md) says what this is for and where it is going.
+It is an early prototype, out to answer one question: does walking through a door feel like going somewhere? So far there is the plaza and two doors: one to islands of rock under a blue moon with a sixth of the gravity, and one to a neon city at night, with a road that never ends and makes you faster and faster. Somebody lives on the plaza, who strolls about, waves when you come near, and goes through the doors too. If they see you go in at a door, they stay about for a while, and have a word for you when you are back. Nobody plays them: they follow a small script. You have a body too, in a coat you pick, with a shadow and a reflection, and a sail to hold up: it does little on the plaza, carries you across the valley between the islands, and catches the wind along the neon road. [`VISION.md`](VISION.md) says what this is for and where it is going.
 
 ## Run it
 
@@ -17,7 +17,7 @@ npm run build
 
 ## Controls
 
-Click to look around with the mouse, and Esc lets go of it. WASD or the arrow keys walk, Space jumps, and M shows a plain map from above, for debugging. The text is in English or Korean, whichever the browser prefers.
+Click to look around with the mouse, and Esc lets go of it. WASD or the arrow keys walk, Space jumps, and holding E keeps the sail up. It folds by itself near a door. C puts on another coat, V shows you from behind until you press it again, holding F waves, and M shows a plain map from above, for debugging. The text is in English or Korean, whichever the browser prefers.
 
 ## How it works
 

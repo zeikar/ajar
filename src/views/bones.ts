@@ -36,3 +36,29 @@ export function put(bones: Float32Array, bone: number, [x, y, z]: Vec, to: Float
   const m = bone * 12;
   for (let i = 0; i < 3; i++) to[at + i] = bones[m + i * 4]! * x + bones[m + i * 4 + 1]! * y + bones[m + i * 4 + 2]! * z + bones[m + i * 4 + 3]!;
 }
+
+/** The way the points of a sheet face, by those round them. */
+export function facing(points: Float32Array, normals: Float32Array, from: number, rows: number, wide: number, round: boolean): void {
+  for (let r = 0; r < rows; r++) {
+    const up = r > 0 ? wide * 3 : 0;
+    const down = r < rows - 1 ? wide * 3 : 0;
+    for (let c = 0; c < wide; c++) {
+      const at = (from + r * wide + c) * 3;
+      const left = c > 0 ? 3 : round ? 3 - wide * 3 : 0;
+      const right = c < wide - 1 ? 3 : round ? 3 - wide * 3 : 0;
+      const ux = points[at + down]! - points[at - up]!;
+      const uy = points[at + down + 1]! - points[at - up + 1]!;
+      const uz = points[at + down + 2]! - points[at - up + 2]!;
+      const vx = points[at + right]! - points[at - left]!;
+      const vy = points[at + right + 1]! - points[at - left + 1]!;
+      const vz = points[at + right + 2]! - points[at - left + 2]!;
+      const x = uy * vz - uz * vy;
+      const y = uz * vx - ux * vz;
+      const z = ux * vy - uy * vx;
+      const far = Math.sqrt(x * x + y * y + z * z) || 1;
+      normals[at] = x / far;
+      normals[at + 1] = y / far;
+      normals[at + 2] = z / far;
+    }
+  }
+}

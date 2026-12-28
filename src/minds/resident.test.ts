@@ -29,12 +29,12 @@ function seeded(seed: number): () => number {
 }
 
 /** The resident and you, for so many seconds. `seen` is asked after every step, and may end it by saying true. */
-function live(sim: Sim, seed: number, seconds: number, seen: (one: Body, intent: Intent, time: number) => boolean | void, you: (one: Body) => Intent = () => still): boolean {
+function live(sim: Sim, seed: number, seconds: number, seen: (one: Body, intent: Intent, time: number) => boolean | void, you: (one: Body, time: number) => Intent = () => still): boolean {
   const resident = new Resident(LINES, seeded(seed));
   const one = sim.others[0]!;
   for (let i = 0; i < seconds / DT; i++) {
     const intent = resident.think(sim.senses(one));
-    sim.step(you(one.body), intent);
+    sim.step(you(one.body, i * DT), intent);
     if (seen(one.body, intent, i * DT)) return true;
   }
   return false;
@@ -117,6 +117,24 @@ it('waves to you when it first sees you, and then not all the time', () => {
     expect(waves.length, `${seed}`).toBeLessThan(5);
     for (const { long } of waves) expect(long).toBeGreaterThan(1.4);
     for (const { long } of waves) expect(long).toBeLessThan(2.1);
+  }
+});
+
+it('waves back, also when it is with you already, and not for as long as you go on waving', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const sim = ajar(HOME);
+    // After the first hello, and each time at another moment.
+    const from = 15 + seed;
+    let [first, waved] = [Infinity, 0];
+    const beside = after(sim, 1.8);
+    live(sim, seed, from + 20, (_, { wave }, time) => {
+      if (time < 15 || !wave) return;
+      expect(time, `${seed}`).toBeGreaterThan(from);
+      waved += DT;
+      first = Math.min(first, time);
+    }, (one, time) => ({ ...beside(one), wave: time > from }));
+    expect(first - from, `${seed}`).toBeLessThan(3);
+    expect(waved, `${seed}`).toBeLessThan(9);
   }
 });
 

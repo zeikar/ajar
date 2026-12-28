@@ -59,7 +59,8 @@ export const plaza: World = {
   name: 'plaza',
   gravity: EARTH,
   // Nobody jumps over the parapet from here, but whoever comes out of another world may bring the speed for it.
-  rewind: { below: -12 },
+  // The nearest towers are some 45 m off, and with a sail there is no telling how far somebody gets.
+  rewind: { below: -12, within: [-26, -30, 26, 41] },
   doorways: [leftDoorway, rightDoorway],
   solids: [
     ...[leftDoorway, rightDoorway].flatMap(standing),
