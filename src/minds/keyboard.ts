@@ -13,6 +13,7 @@ const keys = {
   sail: ['KeyE'],
   wave: ['KeyF'],
   use: ['KeyG'],
+  rewind: ['KeyR'],
 };
 
 /** Keyboard and mouse. The mouse turns the head while the page has hold of it, or else while a button is down. */
@@ -55,6 +56,7 @@ export class Keyboard implements Mind {
       wave: down('wave'),
       sail: down('sail'),
       use,
+      rewind: down('rewind'),
     };
   }
 

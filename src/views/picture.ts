@@ -118,7 +118,8 @@ export class Picture implements View {
 
   /** Only the neon world has polished floors at more than one height. */
   private stepOnto({ body: { world, on, at } }: Sim): void {
-    const level = world.name !== 'neon' ? 0 : on === 'glass' || on === 'pad' ? at[1] : this.level;
+    // All of the road before the round is at the height of the door, and whoever is taken back to that doesn't step on any of it.
+    const level = world.name !== 'neon' || at[0] < world.forever!.from ? 0 : on === 'glass' || on === 'pad' ? at[1] : this.level;
     if (level === this.level) return;
     this.level = level;
     this.polishedAt = this.now!.time;

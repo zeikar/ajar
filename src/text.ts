@@ -2,6 +2,7 @@ const en = {
   look: 'Click to look around',
   keys: 'WASD to walk · Space to jump · hold E for the sail · Best with sound',
   you: 'C for another coat · V to see yourself · F to wave · Esc to let go of the mouse',
+  road: 'The neon road never ends. Hold R on it to go back to the plaza',
   someone: "Someone lives on the plaza. They aren't a real person.",
   /** What whoever lives on the plaza says to you when you come back out of a door: `soon` if you were hardly gone. */
   back: {
@@ -23,6 +24,7 @@ const en = {
   put: 'Look where it should go · G to put it down',
   board: 'G to get into the car',
   drive: 'W and S to drive · A and D to steer · Space to hop · G to get out',
+  rewind: 'Hold R to go back to the plaza',
   things: {
     sofa: 'sofa',
     table: 'table',
@@ -61,6 +63,7 @@ const ko: typeof en = {
   look: '클릭하면 마우스로 둘러볼 수 있어요',
   keys: 'WASD 걷기 · Space 점프 · E 꾹 눌러 돛 펴기 · 소리를 켜면 더 좋아요',
   you: 'C 코트 갈아입기 · V 내 모습 보기 · F 손 흔들기 · Esc 마우스 놓기',
+  road: '네온 길은 끝이 없어요. 거기서 R을 꾹 누르고 있으면 광장으로 돌아와요',
   someone: '광장에 누군가 살아요. 진짜 사람은 아니에요.',
   back: {
     low: {
@@ -80,6 +83,7 @@ const ko: typeof en = {
   put: '둘 곳을 바라보세요 · G 내려놓기',
   board: '자동차 · G 타기',
   drive: 'W S 앞뒤로 · A D 핸들 · Space 폴짝 · G 내리기',
+  rewind: 'R 꾹 눌러 광장으로 돌아가기',
   things: {
     sofa: '소파',
     table: '테이블',

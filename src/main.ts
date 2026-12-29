@@ -44,7 +44,7 @@ function start(picture: Picture): void {
   const look = document.createElement('strong');
   look.textContent = text.look;
   // VISION.md: hard to tell, never lied about.
-  hint.append(look, text.keys, document.createElement('br'), text.you, document.createElement('br'), text.someone);
+  hint.append(look, text.keys, document.createElement('br'), text.you, document.createElement('br'), text.road, document.createElement('br'), text.someone);
 
   canvas.addEventListener('click', async () => {
     if (document.pointerLockElement === canvas) return;
@@ -101,7 +101,8 @@ function start(picture: Picture): void {
     }
     const before = sim.things.before(sim.you);
     const does = sim.you.car ? (sim.you.car.slow ? text.drive : '') : sim.things.held(sim.you) ? text.put : sim.boards(sim.you) ? text.board : '';
-    const said = sim.heard ?? (does ? does : before && !sim.you.car ? text.take(text.things[before.name] ?? before.name) : '');
+    const what = does || (before && !sim.you.car ? text.take(text.things[before.name] ?? before.name) : '');
+    const said = sim.heard ?? [what, sim.strays ? text.rewind : ''].filter(Boolean).join(' · ');
     // Told again and again, a screen reader would say it again and again.
     if (caption.textContent !== said) caption.textContent = said;
     if (!mapCanvas.hidden) map.show(sim, between);

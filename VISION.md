@@ -26,7 +26,7 @@ Nothing asks you to win. If a clock ever comes, it runs only for whoever crosses
 First person, keyboard and mouse, one page. A plaza and two doors:
 
 - **The low world.** Night, islands of rock, a sixth of the gravity. A jump you know from the plaza carries you across a gap.
-- **The neon run.** A city at night, and a road of black glass that goes straight on between its towers and never ends. Whoever keeps running gets faster and faster, and jumps the further for it, high over the gaps. Lit plates throw you further still, and a fall runs backwards.
+- **The neon run.** A city at night, and a road of black glass that goes straight on between its towers and never ends. Whoever keeps running gets faster and faster, and jumps the further for it, high over the gaps. Lit plates throw you further still, and a fall runs backwards. So does the whole way, for as long as you want it to, up to the door and out of it.
 
 One changes what you weigh and the other how fast you are, so both are felt in the first step, before anything is explained.
 

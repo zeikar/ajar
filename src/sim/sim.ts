@@ -18,6 +18,8 @@ const WORDS = 10;
 const AROUND = [0, 3.3, -2.7];
 /** How far to the side any of these sees, as a cosine. */
 const WIDE = 0.35;
+/** From how many metres down an endless road to how many it has just begun, and how slow somebody is who may be done with it, and for how many seconds. */
+const ROAD = { from: 60, to: 250, slow: 3, long: 1 };
 /** How far along an endless road a car can be left behind, in metres. */
 const LOST = 640;
 
@@ -36,6 +38,8 @@ export class Sim implements Surroundings {
   /** Whoever still has that key down. */
   private using = new Set<Someone>();
   private time = 0;
+  /** When you last went faster than whoever may be done with a road. */
+  private went = 0;
   private readonly passages = new Map<World, readonly Passage[]>();
 
   constructor(
@@ -118,6 +122,7 @@ export class Sim implements Surroundings {
     const { world, at } = this.body;
     const left = this.car && !this.car.driver ? this.car : null;
     all.forEach((one, i) => one.step(intents[i]!, shoves[i]!));
+    if (Math.hypot(this.body.velocity[0], this.body.velocity[2]) > ROAD.slow) this.went = this.time;
     const using = new Set(all.filter((_, i) => intents[i]!.use));
     const wanting = new Set([...using].filter((one) => !this.using.has(one) && !one.rewinding));
     this.using = using;
@@ -141,6 +146,15 @@ export class Sim implements Surroundings {
     const near = (boxes: readonly Box[]): number => Math.min(...boxes.map((b) => entry(b, eye, end) ?? Infinity));
     const far = near(car.boxesIn(who.body.world));
     return far < Infinity && far < near(this.solidsOf(who.body.world));
+  }
+
+  /** Whether you may want to know how to get off a road without an end: when it has just begun, and whenever you stand or look back. */
+  get strays(): boolean {
+    const { away, body } = this.you;
+    if (away < ROAD.from || this.rewinding) return false;
+    const [door] = body.world.doorways;
+    const [x, , z] = turn(minus(door!.at, body.at), -body.yaw);
+    return away < ROAD.to || this.time - this.went > ROAD.long || -z > 0.7 * Math.hypot(x, z);
   }
 
   /** A car that was left behind in another world, or on an endless road, is back at your place as soon as nobody sees it go. */

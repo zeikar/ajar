@@ -17,7 +17,7 @@ npm run build
 
 ## Controls
 
-Click to look around with the mouse, and Esc lets go of it. WASD or the arrow keys walk, Space jumps, and holding E keeps the sail up. It folds by itself near a door. At home, G picks up what you look at, and puts it down again where you look. On the car it gets you in, and out again once you have nearly stopped: W and S drive, A and D steer, and Space makes it hop. C puts on another coat, V shows you from behind until you press it again, holding F waves, and M shows a plain map from above, for debugging. The text is in English or Korean, whichever the browser prefers.
+Click to look around with the mouse, and Esc lets go of it. WASD or the arrow keys walk, Space jumps, and holding E keeps the sail up. It folds by itself near a door. At home, G picks up what you look at, and puts it down again where you look. On the endless road, holding R takes you all the way back to its door and out onto the plaza. On the car, G gets you in, and out again once you have nearly stopped: W and S drive, A and D steer, and Space makes it hop. C puts on another coat, V shows you from behind until you press it again, holding F waves, and M shows a plain map from above, for debugging. The text is in English or Korean, whichever the browser prefers.
 
 ## How it works
 

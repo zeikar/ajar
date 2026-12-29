@@ -1,6 +1,6 @@
 import { Car, CAR } from './car';
 import type { Passage, Pose } from './door';
-import { carry, carryVelocity, goesThrough, seenFrom } from './door';
+import { carry, carryVelocity, goesThrough, placedAt, seenFrom, turned } from './door';
 import type { Box, Doorway, Stuff, Vec, World } from './world';
 import { add, minus, overlap, turn } from './world';
 
@@ -37,6 +37,13 @@ const REACH = 3;
  * before that twice as fast, and faster still where there are more than `long` left, after a long flight.
  */
 const REWIND = { runUp: 2 / DT, slow: 0.5 / DT, long: 3 / DT };
+/**
+ * All the way back to the door, on a road without an end. Marks are left every `apart` metres, and whoever is as `near` as
+ * that to an older one, along the road, has only gone there and back since. `out` is how far before the door it ends. `gain`,
+ * `most` and `least` are speeds: it takes a few seconds from wherever they are, and slows down by `share` of what is left.
+ * `turns` is how fast it turns a car, in radians a second: it may have turned round since.
+ */
+const WIND = { apart: 1, near: 1.5, out: 2.2, gain: 500, most: 700, least: 4, share: 2, turns: 4 };
 const STEEPEST = Math.PI / 2 - 0.02;
 /** Closer than this counts as touching, not as being inside. */
 export const SKIN = 1e-4;
@@ -65,6 +72,16 @@ export interface Intent {
   sail?: boolean;
   /** To pick up what is before the eyes or put down what is held, and to get into a car or out of it. Only its beginning counts. */
   use?: boolean;
+  /** To go back the way they came to the door, and out of it, for as long as it goes on. Only a road without an end takes them. */
+  rewind?: boolean;
+}
+
+/** Where somebody was, and the car if they sat in it. */
+interface Mark {
+  at: Vec;
+  /** Whether they stood on ground that holds. */
+  on: boolean;
+  car: { yaw: number; heights: readonly [number, number] } | null;
 }
 
 /** What a mind gets back. */
@@ -112,7 +129,15 @@ export class Someone {
   /** The way back, if the last step led through a door. */
   private back: Passage | null = null;
   /** Where the body has been since a run-up ago, in a world where falls run backwards. */
-  private readonly trail: { at: Vec; on: boolean; car: { yaw: number; heights: readonly [number, number] } | null }[] = [];
+  private readonly trail: Mark[] = [];
+  /** The way to the door they came in by and out of it, on a road without an end. */
+  private way: Mark[] = [];
+  /** The same as it was when they left the ground, for as long as they are off it. */
+  private firm: Mark[] | null = null;
+  /** How fast they go back along it, in metres per second. */
+  private winds = 0;
+  /** Whether they are out and still hold on to it. Until they let go they stand, or whoever runs on would be in again at once. */
+  private wound = false;
   /** Whether it is on its way back from a fall. */
   rewinding = false;
   /** Whether a pad has hold of it. */
@@ -142,7 +167,7 @@ export class Someone {
   }
 
   /** `shove` is how others push it aside, in metres per second. */
-  step({ walk, look, jump, wave, say, sail }: Intent, shove: Vec): void {
+  step({ walk, look, jump, wave, say, sail, rewind }: Intent, shove: Vec): void {
     const body = this.body;
     const was = { world: body.world, at: body.at, yaw: body.yaw, pitch: body.pitch };
     this.back = null;
@@ -152,7 +177,10 @@ export class Someone {
     body.saying = say ?? null;
     body.sailing = !!sail && !this.rewinding && this.hasRoom();
     this.glide.left = Math.max(0, this.glide.left - DT);
+    if (this.winds || (rewind && !this.wound && !this.rewinding && this.away)) return this.windBack(!!rewind);
     if (this.rewinding) return this.goBack();
+    this.wound &&= !!rewind;
+    if (this.wound) [walk, jump] = [{ right: 0, ahead: 0 }, false];
     body.waving = wave;
     const { car } = this;
     if (car) {
@@ -181,6 +209,11 @@ export class Someone {
     this.throw();
     this.remember();
     this.goRound();
+  }
+
+  /** About how many metres it is back to the door, on a road without an end. */
+  get away(): number {
+    return this.body.world.forever ? this.way.length * WIND.apart : 0;
   }
 
   /** Between two steps, the eye. `between` goes from 0, a step ago, to 1, now. */
@@ -378,8 +411,20 @@ export class Someone {
     this.was = carry(through, this.was);
     this.back = back;
     this.trail.length = 0;
+    this.firm = null;
     this.glide.off = carryVelocity(through, this.glide.off);
     this.car?.cross(through);
+    const level = through.there.at[1] - through.here.at[1];
+    if (this.winds) {
+      this.way = this.way.map(({ at, on, car }) => ({
+        at: carry(through, { ...body, at }).at,
+        on,
+        car: car && { yaw: car.yaw + turned(through), heights: [car.heights[0] + level, car.heights[1] + level] },
+      }));
+    } else {
+      const out = placedAt(through.there, [0, 0, -WIND.out]);
+      this.way = body.world.forever ? [{ ...this.mark(true), at: out }, this.mark(true)] : [];
+    }
   }
 
   private moveUpOrDown(): void {
@@ -431,10 +476,30 @@ export class Someone {
     const { on: onto, below, within: [x0, z0, x1, z1] } = world.rewind;
     const fell = on === onto || at[1] < below || at[0] < x0 || at[0] > x1 || at[2] < z0 || at[2] > z1;
     const held = on !== null && !fell && !this.thrown;
-    trail.push({ at, on: held, car: this.car ? { yaw: this.car.yaw, heights: this.car.heights } : null });
+    trail.push(this.mark(held));
+    if (world.forever) this.leaveMark(held);
     // It starts on ground that holds, so that a fall leads back neither into the one before nor to where a pad throws.
     if (held) while (trail.length > REWIND.runUp || !trail[0]!.on) trail.shift();
     this.rewinding = fell;
+  }
+
+  private mark(on: boolean): Mark {
+    return { at: this.body.at, on, car: this.car ? { yaw: this.car.yaw, heights: this.car.heights } : null };
+  }
+
+  private leaveMark(on: boolean): void {
+    const { way, body } = this;
+    if (on) this.firm = null;
+    else this.firm ??= [...way];
+    const last = way.at(-1);
+    if (last && Math.hypot(...minus(last.at, body.at)) < WIND.apart) {
+      if (last.on || !on) return;
+      // Where they come down there is one instead of that, or whoever hops all the way would have stood nowhere.
+      way.pop();
+    }
+    const been = way.findIndex(({ at }) => Math.abs(at[0] - body.at[0]) < WIND.near);
+    if (been >= 0 && been < way.length - 1) way.length = been + 1;
+    else way.push(this.mark(on));
   }
 
   /** From now on a fall leads back to here, and no further. */
@@ -451,6 +516,11 @@ export class Someone {
     body.at = back(body.at);
     this.was = { ...was, at: back(was.at) };
     for (const t of trail) t.at = back(t.at);
+    // Whoever has gone round needn't go all the way back round.
+    for (const way of [this.way, this.firm ?? []]) {
+      const first = way.findIndex(({ at }) => at[0] >= forever.from);
+      if (first >= 0) way.length = first;
+    }
   }
 
   /** The way it came, faster, and without anything that could be in the way. */
@@ -459,13 +529,56 @@ export class Someone {
     trail.length = Math.max(1, trail.length - (trail.length > REWIND.slow ? Math.max(2, Math.ceil((2 * trail.length) / REWIND.long)) : 1));
     const { at, car } = trail.at(-1)!;
     this.rewinding = trail.length > 1;
-    if (car && this.car) {
-      this.car.still();
-      body.yaw += car.yaw - this.car.yaw;
-      this.car.set(car.yaw, car.heights);
-    }
+    if (car) this.putCar(car);
+    // The way to the door doesn't lead through the fall.
+    if (!this.rewinding && this.firm) [this.way, this.firm] = [this.firm, null];
+    if (!this.rewinding) while (this.way.length > 1 && this.way.at(-1)!.at[0] > at[0]) this.way.pop();
     body.velocity = this.rewinding ? [(at[0] - body.at[0]) / DT, (at[1] - body.at[1]) / DT, (at[2] - body.at[2]) / DT] : [0, 0, 0];
     body.at = at;
     body.on = null;
+  }
+
+  private putCar({ yaw, heights }: NonNullable<Mark['car']>): void {
+    if (!this.car) return;
+    this.car.still();
+    this.body.yaw += yaw - this.car.yaw;
+    this.car.set(yaw, heights);
+  }
+
+  /** The same all the way to the door and out of it. If they have had enough on the way, it ends where they next stood. */
+  private windBack(on: boolean): void {
+    const { body, way, car } = this;
+    const from = body.at;
+    this.winds = Math.min(this.winds + WIND.gain * DT, clamp(way.length * WIND.share, WIND.least, WIND.most));
+    let left = this.winds * DT;
+    let now: Mark = this.mark(false);
+    let there = false;
+    while (left > 0 && !there) {
+      const next = way.at(-1)!;
+      const far = Math.hypot(...minus(next.at, now.at));
+      const t = far > left ? left / far : 1;
+      const at = add(now.at, minus(next.at, now.at).map((d) => d * t) as unknown as Vec);
+      if (car) {
+        const to = next.car ?? { yaw: now.car!.yaw, heights: [next.at[1], next.at[1]] };
+        const by = to.yaw - now.car!.yaw;
+        const [front, back] = [0, 1].map((i) => mix(now.car!.heights[i]!, to.heights[i]!, t)) as [number, number];
+        const turns = WIND.turns * DT - Math.abs(now.car!.yaw - car.yaw);
+        now = { at, on: false, car: { yaw: now.car!.yaw + clamp(Math.atan2(Math.sin(by), Math.cos(by)) * t, -turns, turns), heights: [front, back] } };
+      } else now = { at, on: false, car: null };
+      left -= far;
+      if (t < 1) break;
+      there = way.length === 1 || (!on && next.on);
+      if (!there) way.pop();
+    }
+    if (now.car) this.putCar(now.car);
+    body.at = now.at;
+    body.velocity = there ? [0, 0, 0] : (minus(now.at, from).map((d) => d / DT) as unknown as Vec);
+    body.on = null;
+    this.trail.length = 0;
+    this.firm = null;
+    this.cross();
+    this.rewinding = !there;
+    if (there) this.winds = 0;
+    this.wound = there && on;
   }
 }
