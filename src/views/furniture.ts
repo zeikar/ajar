@@ -1,12 +1,17 @@
+import { home, homeDoorway } from '../sim/home';
 import type { Thing, Vec } from '../sim/world';
 import { shaken } from '../sim/world';
+import { bedroom } from './bedroom';
 import type { Part } from './city';
+import { fittings } from './decor';
 import { desk } from './desk';
+import { dining } from './dining';
 import type { Bend, Form } from './forms';
 import { blade, chain, circle, CREAM, leaflet, Model, MOSS, moved, plus, soft, SOIL, square, turned, unit, X, Y, Z } from './forms';
 import { greenery } from './greenery';
 import { keepsakes } from './keepsakes';
 import { lounge } from './lounge';
+import { prints } from './prints';
 import { between } from './scenery';
 
 const { PI, sin, cos, min, max } = Math;
@@ -270,11 +275,21 @@ function books(): Model {
   return it;
 }
 
-const shapes: Record<string, () => Model> = { sofa, table, shelf, chair, 'chair 2': chair, stool, plant, 'plant 2': fig, fern, bowl, lamp, books, ...desk, ...greenery, ...lounge, ...keepsakes };
+const shapes: Record<string, () => Model> = { sofa, table, shelf, chair, stool, plant, 'plant 2': fig, fern, bowl, lamp, books, ...desk, ...greenery, ...lounge, ...keepsakes, ...bedroom, ...dining, ...prints };
+
+/** What is built where it hangs or lies at first, told from there. */
+function fitted(kind: string): Part[] {
+  const it = new Model();
+  fittings[kind]!(it);
+  const { at: [x, y, z], yaw } = home.things!.find((t) => t.name === kind)!;
+  const parts = it.parts();
+  for (const { shape } of parts) shape.translate(-x, homeDoorway.at[1] - y, -z).rotateY(-yaw);
+  return parts;
+}
 
 const made = new Map<string, readonly Part[]>();
-/** What each thing at home looks like, told as its parts are. Made once, for whoever is at home and whoever sees it from outside. */
-export function furniture({ name }: Thing): readonly Part[] {
-  if (!made.has(name)) made.set(name, shapes[name]!().parts());
-  return made.get(name)!;
+/** What each kind of thing at home looks like, told as its parts are. Made once, for however many of it there are. */
+export function furniture({ kind }: Thing): readonly Part[] {
+  if (!made.has(kind)) made.set(kind, kind in fittings ? fitted(kind) : shapes[kind]!().parts());
+  return made.get(kind)!;
 }

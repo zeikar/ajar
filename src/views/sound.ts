@@ -114,7 +114,7 @@ export class Sound implements View {
     this.was = { eye, hurled, sailing, moves };
     // Up it fills with air, and down there is only the cloth.
     if (was && sailing !== was.sailing) this.hit('sail', sailing ? 0.5 + 0.4 * gait.wind : 0.15);
-    // Something is put down.
+    // Something is put down, or cleared away, or a wall is done up.
     if (was && moves > was.moves) this.hit('wood', 0.35);
     if (was?.eye.world === eye.world) {
       if (hurled && !was.hurled) this.hit('dash', 0.8);

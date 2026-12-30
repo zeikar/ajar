@@ -310,9 +310,8 @@ function trails(it: Model, [x, y, z]: Vec, r: number, strands: number, long: (ro
   }
 }
 
-/** Two pots under the ceiling by the window. */
-export function hanging(it: Model): void {
-  // A bowl in a hoop of brass, on three cords.
+/** A bowl in a hoop of brass, on three cords. */
+export function hangingBowl(it: Model): void {
   const bowl: Vec = [55.1, 2.58, 44];
   it.of('clay', TERRACOTTA).lathe([[0, 0], [0.05, 0], [0.058, 0.004], [0.1, 0.035], [0.13, 0.08], [0.14, 0.128], [0.15, 0.131], [0.153, 0.137], [0.153, 0.156], [0.147, 0.162], [0.139, 0.16], [0.134, 0.13]], circle(36), bowl);
   soil(it, 0.137, bowl[1] + 0.138, 18, [bowl[0], 0, bowl[2]]);
@@ -333,8 +332,10 @@ export function hanging(it: Model): void {
     const size = between(0.085, 0.052, t) * between(0.85, 1.15, shaken(i, k, 2));
     ivy(green, { foot, way: [out[0], -1.1 + 1.5 * max(0, 0.35 - t), out[2]], long: size, wide: size * 0.86, sag: 0.7, roll: 0.7 * (shaken(i, k, 3) - 0.5) }, between(0.3, 0.8, shaken(i, k, 4)) + 0.25 * t ** 3);
   });
+}
 
-  // A pot in knotted cords, which come together again under it.
+/** A pot in knotted cords, which come together again under it. */
+export function hangingPot(it: Model): void {
   const pot: Vec = [55.9, 2.3, 44.9];
   it.of('clay', CREAM).lathe([[0, 0], [0.074, 0], [0.082, 0.006], [0.104, 0.06], [0.116, 0.13], [0.119, 0.165], [0.119, 0.18], [0.114, 0.185], [0.106, 0.184], [0.102, 0.155]], circle(32), pot);
   soil(it, 0.105, pot[1] + 0.162, 16, [pot[0], 0, pot[2]]);

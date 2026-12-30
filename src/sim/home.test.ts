@@ -8,7 +8,7 @@ import { Sim } from './sim';
 import type { Intent } from './someone';
 import { BODY, DT } from './someone';
 import { boxesAt, foot } from './things';
-import type { Vec } from './world';
+import type { Box, Vec } from './world';
 import { add } from './world';
 
 const still: Intent = { walk: { right: 0, ahead: 0 }, look: { left: 0, up: 0 }, jump: false, wave: false };
@@ -41,12 +41,17 @@ function before(sim: Sim, name: string, [dx, dz]: readonly [number, number]): vo
 }
 /** What is wrong with where things are: what floats, and what is inside of something else. */
 function wrong(sim: Sim): string[] {
-  const placed = sim.things.all.map((t) => ({ name: t.name, floor: t.at[1], boxes: boxesAt(t, t) }));
+  const placed = sim.things.all.map((t) => ({ name: t.name, on: t.on, floor: t.at[1], boxes: boxesAt(t, t) }));
   const room = [...home.solids.filter((b) => !b.bare), ...frame(homeDoorway)];
-  return placed.flatMap(({ name, floor, boxes }) => {
-    const others = [...room, ...placed.filter((o) => o.name !== name).flatMap((o) => o.boxes)];
+  return placed.flatMap(({ name, on, floor, boxes }) => {
+    // Rugs are only in the way of each other.
+    const others = [...room, ...placed.filter((o) => o.name !== name && (o.on === 'floor') === (on === 'floor')).flatMap((o) => o.boxes)];
+    const grounds = [...room, ...placed.filter((o) => o.name !== name && !o.on).flatMap((o) => o.boxes)];
     const [x0, z0, x1, z1] = foot(boxes);
-    const stands = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].every(([x, z]) => others.some(({ min, max }) => Math.abs(max[1] - floor) < 0.001 && x! > min[0] - 0.001 && x! < max[0] + 0.001 && z! > min[2] - 0.001 && z! < max[2] + 0.001));
+    // What hangs touches a wall or a ceiling.
+    const [low, high] = [Math.min(...boxes.map((b) => b.min[1])), Math.max(...boxes.map((b) => b.max[1]))];
+    const touches = (b: Box): boolean => b.of === 'plaster' && [x0 - b.max[0], b.min[0] - x1, z0 - b.max[2], b.min[2] - z1, low - b.max[1], b.min[1] - high].every((gap) => gap < 0.001);
+    const stands = on === 'wall' || on === 'ceiling' ? room.some(touches) : [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].every(([x, z]) => grounds.some(({ min, max }) => Math.abs(max[1] - floor) < 0.001 && x! > min[0] - 0.001 && x! < max[0] + 0.001 && z! > min[2] - 0.001 && z! < max[2] + 0.001));
     const inside = boxes.some((a) => others.some((b) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - 0.001 && a.max[k]! > b.min[k]! + 0.001)));
     return [...(stands ? [] : [`${name} floats`]), ...(inside ? [`${name} is in something`] : [])];
   });
@@ -79,8 +84,8 @@ it('what makes no sense goes back to where it was at first, and nothing floats a
   sim.things.arrange({ ...first, table: [56, FLOOR, 43, 0], fern: [0, 0, 0, 0], bowl: [56, FLOOR + 0.36, 43, 0] });
   expect(wrong(sim)).toEqual([]);
   // Nor does anything stand on the coat on the wall.
-  for (const { max } of home.solids.filter((b) => b.of === 'thing')) {
-    sim.things.arrange({ ...first, lamp: [59.75, max[1], 34.65, 0] });
+  for (const { max } of thing(sim, 'wardrobe').parts) {
+    sim.things.arrange({ ...first, lamp: [59.75, FLOOR + max[1], 34.65, 0] });
     expect(sim.things.arrangement()).toEqual(first);
   }
   // Only the one thing is wrong, and there is room for it.
@@ -98,8 +103,8 @@ it('what is new since the last visit makes room for what you put somewhere, and 
   expect(sim.things.arrangement()).toMatchObject({ sofa: kept.sofa, lamp: kept.lamp, books: known.books });
   expect(wrong(sim)).toEqual([]);
   // It is as near as it can be.
-  expect(Math.abs(thing(sim, 'workbench').at[2] - workbench![2]!)).toBeLessThan(1.5);
-  expect([thing(sim, 'telescope').at[1], thing(sim, 'trunk').at[1]]).toEqual([FLOOR + 0.86, trunk![1]]);
+  expect(Math.abs(thing(sim, 'workbench').at[2] - (workbench as number[])[2]!)).toBeLessThan(1.5);
+  expect([thing(sim, 'telescope').at[1], thing(sim, 'trunk').at[1]]).toEqual([FLOOR + 0.86, (trunk as number[])[1]]);
 });
 
 it('what is new is not put under a table when its place on it is taken', () => {

@@ -1,6 +1,7 @@
 import { Car, CAR } from './car';
 import type { Passage, Pose } from './door';
 import { carry, carryVelocity, goesThrough, placedAt, seenFrom, turned } from './door';
+import type { Deed } from './things';
 import type { Box, Doorway, Stuff, Vec, World } from './world';
 import { add, minus, overlap, turn } from './world';
 
@@ -74,6 +75,10 @@ export interface Intent {
   use?: boolean;
   /** To go back the way they came to the door, and out of it, for as long as it goes on. Only a road without an end takes them. */
   rewind?: boolean;
+  /** To decorate the place they are in, if it is theirs, for as long as it goes on: they reach further, and get hold of what hangs and lies there too. */
+  decorate?: boolean;
+  /** What they do to it, once. */
+  deed?: Deed;
 }
 
 /** Where somebody was, and the car if they sat in it. */

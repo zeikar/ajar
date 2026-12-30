@@ -50,6 +50,12 @@ export class Outside {
     this.until = this.time + SHOWN;
   }
 
+  /** Goes back into your own head, whatever it was out for. */
+  end(): void {
+    this.on = false;
+    this.until = this.time;
+  }
+
   /** Once for every picture. `lift` is how much the head goes up and down, which only shows from inside. */
   from(sim: Sim, between: number, lift: number): Pose {
     const now = sim.timeOf(between);

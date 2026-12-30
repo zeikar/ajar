@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { Door, Passage, Pose } from '../sim/door';
 import { carry, FRAME, frame, LEAF, OPENING, seenFrom } from '../sim/door';
-import type { Kept } from '../sim/things';
-import { boxesAt, foot } from '../sim/things';
-import type { Box, Doorway, Stuff, World } from '../sim/world';
+import type { Kept, Things } from '../sim/things';
+import { boxesAt, foot, MOST } from '../sim/things';
+import type { Box, Doorway, Stuff, Thing, World } from '../sim/world';
 import { turn } from '../sim/world';
 import { LIGHTS, skyBall, stars } from './air';
 import { boxesShape } from './boxes';
@@ -11,7 +11,11 @@ import type { Bearings } from './car';
 import { Carriage } from './car';
 import { city } from './city';
 import { decor } from './decor';
+import { doneIn } from './finishes';
 import { furniture } from './furniture';
+import { Ghost } from './ghost';
+import { Portraits } from './portrait';
+import { LAMPS, lampOf, LINE_OUT, LINES } from './room';
 import { beacon, blocks, crags, islands, mist, motes, outlines, skyline, trees, water } from './scenery';
 import type { Posture } from './figure';
 import { Figure } from './figure';
@@ -73,13 +77,13 @@ function cutAt(cut: THREE.Plane, sill: Doorway | null): void {
 }
 
 /** Sun or moon, with a shadow that covers so many metres each way round the middle. */
-function light(of: World['name'], reach: number, middle: readonly [number, number, number]): THREE.Object3D[] {
+function light(of: World['name'], reach: number, middle: readonly [number, number, number], sharp = 4096): THREE.Object3D[] {
   const { towards, colour, strength } = LIGHTS[of];
   const lamp = new THREE.DirectionalLight(colour, strength);
   lamp.target.position.set(...middle);
   lamp.position.copy(towards).multiplyScalar(90).add(lamp.target.position);
   lamp.castShadow = true;
-  lamp.shadow.mapSize.set(4096, 4096);
+  lamp.shadow.mapSize.set(sharp, sharp);
   Object.assign(lamp.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 180 });
   lamp.shadow.bias = -0.0004;
   lamp.shadow.normalBias = 0.03;
@@ -100,6 +104,11 @@ export class WorldScene {
   private readonly masks = new Map<Doorway, { hole: THREE.Mesh; blind: THREE.Mesh }>();
   private readonly leaves: { door: Door; hinge: THREE.Group }[] = [];
   private readonly things = new Map<string, THREE.Group>();
+  /** Your place, whether this is it or it is only seen from here, and what its things are part of. */
+  private yours: { world: World; to: THREE.Object3D } | null = null;
+  /** Shows what whoever decorates has in their hands or before their eyes. */
+  private readonly ghost: Ghost | null = null;
+  private portraits: Portraits | null = null;
   private readonly car: { carriage: Carriage; cut: THREE.Plane };
   private readonly people: { figure: Figure; cut: THREE.Plane; near: boolean }[] = [];
   /** What is left out of a picture that it isn't in, and the room it takes. */
@@ -123,8 +132,12 @@ export class WorldScene {
       beamColour: { value: [] },
       leaf: { value: [] },
       opening: { value: new THREE.Vector2(OPENING.width, OPENING.height) },
-      lie: { value: (world.things ?? []).map(() => new THREE.Vector4()) },
-      foot: { value: (world.things ?? []).map(() => 0) },
+      lie: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) },
+      foot: { value: Array.from({ length: MOST }, () => 0) },
+      many: { value: 0 },
+      shades: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) },
+      lines: { value: Array.from({ length: LINES }, () => new THREE.Vector4(0, -1, 0, 0)) },
+      done: { value: [0, 0, 0, 0] },
     };
     this.polished = world.solids.some((b) => b.of === 'paving' || b.of === 'glass' || b.of === 'wood');
     const ball = skyBall(name, this.setting.time);
@@ -154,6 +167,7 @@ export class WorldScene {
     const { look, cut } = this.halved();
     this.car = { carriage: new Carriage(look), cut };
     this.scene.add(this.car.carriage.object);
+    if (world.yours) this.scene.add((this.ghost = new Ghost()).object);
     // Everything is drawn once at the start, so that nothing is left to load when you turn round or step through.
     this.scene.traverse((o) => (o.frustumCulled = false));
   }
@@ -196,17 +210,18 @@ export class WorldScene {
   }
 
   private dress(home: World, to: THREE.Object3D): void {
-    const add = (look: Look, shape: THREE.BufferGeometry, into: THREE.Object3D): void => {
-      const mesh = this.add(look, shape, into);
-      if (look === 'pane') mesh.castShadow = false;
-    };
-    for (const { look, shape } of decor()) add(look, shape, to);
-    for (const thing of home.things!) {
-      const group = new THREE.Group();
-      for (const { look, shape } of furniture(thing)) add(look, shape, group);
-      this.things.set(thing.name, group);
-      to.add(group);
-    }
+    for (const { look, shape } of decor()) this.add(look, shape, to);
+    this.yours = { world: home, to };
+    // Everything there is at first, so that its looks are loaded.
+    for (const thing of home.things!) this.bring(thing.name, thing);
+  }
+
+  private bring(name: string, thing: Thing): THREE.Group {
+    const group = new THREE.Group();
+    for (const { look, shape } of furniture(thing)) this.add(look, shape, group).castShadow = this.world.yours !== undefined && look !== 'pane';
+    this.things.set(name, group);
+    this.yours!.to.add(group);
+    return group;
   }
 
   private plant({ solids }: World): void {
@@ -267,6 +282,7 @@ export class WorldScene {
 
   private add(of: Look, shape: THREE.BufferGeometry, to: THREE.Object3D = this.scene): THREE.Mesh {
     const mesh = new THREE.Mesh(shape, this.look(of));
+    mesh.userData.look = of;
     mesh.castShadow = mesh.receiveShadow = true;
     to.add(mesh);
     return mesh;
@@ -372,27 +388,80 @@ export class WorldScene {
     cutAt(cut, here.sill);
   }
 
-  /** Before each picture as well: where things are. They take a moment to get there, `share` of the way in this picture, and hang in the air a little while somebody has them. */
-  arrange(things: readonly Kept[], share: number): void {
-    const here = things.filter((t) => this.things.has(t.name));
-    for (const [i, thing] of here.entries()) {
-      const { at: [x, y, z], yaw, by } = thing;
-      const group = this.things.get(thing.name)!;
-      const to = new THREE.Vector3(x, y + (by ? 0.05 : 0), z);
+  /**
+   * Before each picture as well: what there is at your place, and where. Things take a moment to get there, `share` of
+   * the way in this picture, and hang in the air a little while somebody has them. `chosen` is what whoever decorates has
+   * in their hands, or else before their eyes.
+   */
+  arrange({ all, finishes }: Things, share: number, chosen: Kept | null): void {
+    if (!this.yours) return;
+    const { world } = this.yours;
+    const here = all.filter((t) => t.world === world);
+    let changed = !this.shaded;
+    const names = new Set(here.map((t) => t.name));
+    for (const [name, group] of this.things) {
+      if (names.has(name)) continue;
+      group.removeFromParent();
+      this.things.delete(name);
+      changed = true;
+    }
+    for (const thing of here) {
+      const { at: [x, y, z], yaw, by, on } = thing;
+      const known = this.things.get(thing.name);
+      const group = known ?? this.bring(thing.name, thing);
+      const shows = !(this.ghost && by && thing === chosen);
+      if (group.visible !== shows) changed = true;
+      group.visible = shows;
+      const to = new THREE.Vector3(x, y + (by && !on && thing !== chosen ? 0.05 : 0), z);
       const round = Math.atan2(Math.sin(yaw - group.rotation.y), Math.cos(yaw - group.rotation.y));
-      if (group.position.equals(to) && round === 0) continue;
-      if (thing.world === this.world) this.moved = true;
+      if (known && group.position.equals(to) && round === 0) continue;
+      changed = true;
       group.position.lerp(to, share);
       group.rotation.y += round * share;
-      if (group.position.distanceTo(to) + Math.abs(round) < 0.002 || !this.shaded) {
+      if (!known || group.position.distanceTo(to) + Math.abs(round) < 0.002 || !this.shaded) {
         group.position.copy(to);
         group.rotation.y = yaw;
       }
-      if (thing.world !== this.world) continue;
-      const [x0, z0, x1, z1] = foot(boxesAt(thing, { at: group.position.toArray(), yaw }));
-      this.setting.lie.value[i]!.set((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2);
-      this.setting.foot.value[i] = group.position.y;
     }
+    this.setting.done.value = doneIn(finishes);
+    this.ghost?.show(chosen, chosen && this.things.get(chosen.name)!);
+    if (!changed || !this.world.yours) return;
+    this.moved = true;
+    this.shine(here);
+  }
+
+  /** What stands about and what gives light, for the light in the room. */
+  private shine(here: readonly Kept[]): void {
+    const { lie, foot: feet, many, shades, lines } = this.setting;
+    // By name, so that at the next visit it is still the same lamps that give light if there are more than that.
+    const placed = here.map((thing) => ({ thing, group: this.things.get(thing.name)! })).sort((a, b) => (a.thing.name < b.thing.name ? -1 : 1));
+    const stand = placed.filter(({ thing, group }) => !thing.on && group.visible);
+    many.value = stand.length;
+    for (const [i, { thing, group }] of stand.entries()) {
+      const [x0, z0, x1, z1] = foot(boxesAt(thing, { at: group.position.toArray(), yaw: thing.yaw }));
+      lie.value[i]!.set((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2);
+      feet.value[i] = group.position.y;
+    }
+    const lamps = placed.filter(({ thing }) => thing.kind in lampOf);
+    for (const [i, lamp] of shades.value.entries()) {
+      const { thing, group } = lamps[i] ?? {};
+      if (thing && group) lamp.set(group.position.x, group.position.y + lampOf[thing.kind]!.up, group.position.z, lampOf[thing.kind]!.size);
+      else lamp.w = 0;
+    }
+    const neons = placed.filter(({ thing }) => thing.kind === 'neon');
+    for (const [i, line] of lines.value.entries()) {
+      const { thing, group } = neons[i] ?? {};
+      if (thing && group) line.set(...group.position.clone().add(new THREE.Vector3(...turn([0, 0, LINE_OUT], thing.yaw))).toArray(), thing.yaw);
+      else line.y = -1;
+    }
+  }
+
+  /** For the catalogue: something as it looks at your place, on its own. */
+  portray(thing: Thing, to: HTMLCanvasElement, renderer: THREE.WebGLRenderer): void {
+    this.portraits ??= new Portraits(renderer, this.scene.environment, light('home', 4, [0, 0, 0], 512));
+    const shape = new THREE.Group();
+    for (const { look, shape: form } of furniture(thing)) this.add(look, form, shape);
+    this.portraits.draw(thing, shape, to);
   }
 
   /** Whether the picture is seen out of your own head, which hides that and nothing else: its shadow stays. */

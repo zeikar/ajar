@@ -1,4 +1,4 @@
-import { homeDoorway } from '../sim/home';
+import { EDGES, homeDoorway } from '../sim/home';
 import type { Vec } from '../sim/world';
 import { shaken } from '../sim/world';
 import type { Part } from './city';
@@ -6,10 +6,10 @@ import { COATS } from './coats';
 import { tools } from './desk';
 import type { Bend, Form } from './forms';
 import { chain, CREAM, leaflet, Model, moved, plus, soft, unit, X, Y, Z } from './forms';
-import { hanging } from './greenery';
+import { hangingBowl, hangingPot } from './greenery';
 import { neon, pendant, swing } from './keepsakes';
 import { mat } from './lounge';
-import { between, blocks } from './scenery';
+import { between } from './scenery';
 
 const { PI, sin, cos, abs, max } = Math;
 
@@ -123,22 +123,11 @@ function wardrobe(it: Model, x0: number, x1: number, top: number): void {
   coat(it, moved([middle, 0, NORTH + 0.14]));
 }
 
-/** The ceiling is lower along the walls, and light comes out from over the edge. */
-function cove(it: Model): Part {
-  const [x0, z0, x1, z1] = [55.35, 35.4, 61.55, 44.6];
-  const [low, top] = [3.74, 4];
+/** The light that comes out from over the edge of the ceiling. */
+function cove(it: Model): void {
+  const [x0, z0, x1, z1] = EDGES;
   const shine = it.of('paper', [3.1, 2.15, 1.25]);
-  for (const [a, b] of [[[x0, z0], [x1, z0 + 0.012]], [[x0, z1 - 0.012], [x1, z1]], [[x0, z0], [x0 + 0.012, z1]], [[x1 - 0.012, z0], [x1, z1]]] as const) shine.pad([a[0], top - 0.07, a[1]], [b[0], top - 0.025, b[1]], 0.002, 1);
-  const [wx0, wz0, wx1, wz1] = [54.4, NORTH, homeDoorway.at[0], 45.5];
-  return {
-    look: 'plaster',
-    shape: blocks([
-      { of: 'plaster', min: [wx0, low, wz0], max: [wx1, top, z0] },
-      { of: 'plaster', min: [wx0, low, z1], max: [wx1, top, wz1] },
-      { of: 'plaster', min: [wx0, low, z0], max: [x0, top, z1] },
-      { of: 'plaster', min: [x1, low, z0], max: [wx1, top, z1] },
-    ]),
-  };
+  for (const [a, b] of [[[x0, z0], [x1, z0 + 0.012]], [[x0, z1 - 0.012], [x1, z1]], [[x0, z0], [x0 + 0.012, z1]], [[x1 - 0.012, z0], [x1, z1]]] as const) shine.pad([a[0], 3.93, a[1]], [b[0], 3.975, b[1]], 0.002, 1);
 }
 
 /** Over the window outside, where something green hangs down out of a trough. */
@@ -169,19 +158,28 @@ function vines(it: Model): void {
   }
 }
 
-let made: readonly Part[] | null = null;
-/** What is only to look at at home, such as the rug. */
-export const decor = (): readonly Part[] => (made ??= build());
+/** What hangs or lies there at first, but can be taken elsewhere. */
+export const fittings: Record<string, (it: Model) => void> = {
+  rug,
+  mat,
+  pendant,
+  swing,
+  neon,
+  tools,
+  'hanging bowl': hangingBowl,
+  'hanging pot': hangingPot,
+  rack: (it) => rack(it, 57.35, 2.62),
+  wardrobe: (it) => wardrobe(it, 59.25, 60.55, 3.74),
+};
 
-function build(): readonly Part[] {
+let made: readonly Part[] | null = null;
+/** What belongs to the house and stays: the light in the ceiling, and what grows over the window. */
+export function decor(): readonly Part[] {
+  if (made) return made;
   const it = new Model();
-  rug(it);
-  rack(it, 57.35, 2.62);
-  wardrobe(it, 59.25, 60.55, 3.74);
-  const ceiling = cove(it);
+  cove(it);
   vines(it);
-  for (const add of [tools, hanging, neon, pendant, swing, mat]) add(it);
-  const parts = [...it.parts(), ceiling];
-  for (const { shape } of parts) shape.translate(0, homeDoorway.at[1], 0);
-  return parts;
+  made = it.parts();
+  for (const { shape } of made) shape.translate(0, homeDoorway.at[1], 0);
+  return made;
 }

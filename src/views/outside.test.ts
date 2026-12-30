@@ -64,6 +64,14 @@ it('it goes out and comes back without a jump, and looks out of your own eyes ag
   expect(most).toBeGreaterThan(2);
   expect(outside.own).toBe(true);
   expect(before).toEqual(sim.eye(1));
+  // Also while a new coat is still being shown.
+  outside.on = true;
+  outside.show();
+  look(1);
+  expect(outside.own).toBe(false);
+  outside.end();
+  look(1);
+  expect(outside.own).toBe(true);
 });
 
 it('against a wall there is no way out, and it stays in your head', () => {

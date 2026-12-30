@@ -1,8 +1,11 @@
 import type { Intent, Look } from '../sim/someone';
+import type { Deed } from '../sim/things';
 import type { Mind } from './mind';
 
 /** Radians per pixel. */
 const MOUSE = 0.0022;
+/** How far the wheel goes for one quarter turn, and how many milliseconds there are at least between two, or the swing of a touchpad would go on turning. */
+const WHEEL = { far: 50, apart: 160 };
 // By where the keys are, so that WASD works on every layout and with Korean input on.
 const keys = {
   ahead: ['KeyW', 'ArrowUp'],
@@ -16,11 +19,14 @@ const keys = {
   rewind: ['KeyR'],
 };
 
-/** Keyboard and mouse. The mouse turns the head while the page has hold of it, or else while a button is down. */
+/** Keyboard and mouse. The mouse turns the head while the page has hold of it, or else while a button is down. For whoever decorates, a click is what the use key is, and the wheel and R turn what they hold. */
 export class Keyboard implements Mind {
   private readonly held = new Set<string>();
   /** Taps, which can be over before the next step asks. */
   private readonly tapped = new Set<string>();
+  /** Whether you are decorating. */
+  decorating = false;
+  private readonly deeds: Deed[] = [];
   private left = 0;
   private up = 0;
 
@@ -28,7 +34,11 @@ export class Keyboard implements Mind {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-      if (!e.repeat) this.tapped.add(e.code);
+      if (!e.repeat) {
+        this.tapped.add(e.code);
+        if (e.code === 'KeyR') this.wants({ turn: 1 });
+        if (['KeyX', 'Delete', 'Backspace'].includes(e.code)) this.wants({ clear: true });
+      }
       this.held.add(e.code);
     });
     addEventListener('keyup', (e) => {
@@ -38,6 +48,20 @@ export class Keyboard implements Mind {
     });
     // Whatever is let go of while another window has the keyboard is never heard of here.
     addEventListener('blur', () => this.held.clear());
+    canvas.addEventListener('mousedown', (e) => {
+      // The first click only gets hold of the mouse.
+      if (this.decorating && e.button === 0 && document.pointerLockElement === canvas) this.tapped.add('KeyG');
+    });
+    let [rolled, turnedAt] = [0, 0];
+    canvas.addEventListener('wheel', (e) => {
+      // With Ctrl it makes the page larger.
+      if (e.ctrlKey || e.timeStamp - turnedAt < WHEEL.apart) return;
+      // Lines are some forty pixels high.
+      rolled += e.deltaY * (e.deltaMode ? 40 : 1);
+      if (Math.abs(rolled) < WHEEL.far) return;
+      this.wants({ turn: Math.sign(rolled) });
+      [rolled, turnedAt] = [0, e.timeStamp];
+    }, { passive: true });
     canvas.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas && !(e.buttons & 1)) return;
       this.left -= e.movementX * MOUSE;
@@ -45,10 +69,16 @@ export class Keyboard implements Mind {
     });
   }
 
+  /** To do something to the place, with the next step. */
+  wants(deed: Deed): void {
+    if (this.decorating) this.deeds.push(deed);
+  }
+
   think(): Intent {
     const down = (name: keyof typeof keys): boolean => keys[name].some((k) => this.held.has(k));
     const [jump, use] = (['jump', 'use'] as const).map((name) => down(name) || keys[name].some((k) => this.tapped.has(k))) as [boolean, boolean];
     this.tapped.clear();
+    const deed = this.deeds.shift();
     return {
       walk: { right: Number(down('right')) - Number(down('left')), ahead: Number(down('ahead')) - Number(down('back')) },
       look: { left: 0, up: 0 },
@@ -56,7 +86,9 @@ export class Keyboard implements Mind {
       wave: down('wave'),
       sail: down('sail'),
       use,
-      rewind: down('rewind'),
+      rewind: down('rewind') && !this.decorating,
+      decorate: this.decorating,
+      ...(deed && { deed }),
     };
   }
 

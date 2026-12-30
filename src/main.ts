@@ -1,4 +1,5 @@
 import './style.css';
+import { Catalogue } from './catalogue';
 import { Keyboard } from './minds/keyboard';
 import { HOME, Resident } from './minds/resident';
 import { ajar } from './sim/ajar';
@@ -15,13 +16,16 @@ import { Sound } from './views/sound';
 
 /** After a pause, such as another tab, the world goes on from where it was instead of catching up. */
 const LONGEST = 0.1;
-/** What the coat of the last visit is kept under, and where everything at home was put. */
-const [COAT, PLACES] = ['ajar coat', 'ajar home'];
+/** What the coat of the last visit is kept under, where everything at home was put, and what its floor and walls are done in. */
+const [COAT, PLACES, FINISHES] = ['ajar coat', 'ajar home', 'ajar finishes'];
+/** For how many milliseconds you are told that you can decorate when you come home, and why something you asked for while you decorate wasn't done. */
+const [WELCOME, REFUSED] = [8000, 2500];
 
 const canvas = document.querySelector<HTMLCanvasElement>('#picture')!;
 const mapCanvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const caption = document.querySelector<HTMLElement>('#caption')!;
 const hint = document.querySelector<HTMLElement>('#hint')!;
+const aim = document.querySelector<HTMLElement>('#aim')!;
 document.documentElement.lang = language;
 
 const sim = ajar(HOME);
@@ -44,26 +48,41 @@ function start(picture: Picture): void {
   const look = document.createElement('strong');
   look.textContent = text.look;
   // VISION.md: hard to tell, never lied about.
-  hint.append(look, text.keys, document.createElement('br'), text.you, document.createElement('br'), text.road, document.createElement('br'), text.someone);
+  hint.append(look, text.keys, document.createElement('br'), text.you, document.createElement('br'), text.yours, document.createElement('br'), text.road, document.createElement('br'), text.someone);
 
-  canvas.addEventListener('click', async () => {
-    if (document.pointerLockElement === canvas) return;
+  const free = (): boolean => document.pointerLockElement !== canvas;
+  async function lookAround(): Promise<void> {
+    if (!free()) return;
     try {
       await canvas.requestPointerLock();
     } catch (error) {
       // Browsers refuse for a second after Esc. The hint is still there, and dragging turns the head too.
       console.warn(error);
     }
-  });
-  document.addEventListener('pointerlockchange', () => (hint.hidden = document.pointerLockElement === canvas));
+  }
+  canvas.addEventListener('click', lookAround);
   let coat = Number(lastTime(COAT));
   if (!(coat in COATS)) coat = 0;
-  sim.things.arrange(lastPlaces());
+  sim.things.arrange((lastOf(PLACES) ?? {}) as Arrangement);
+  sim.things.refinish(lastOf(FINISHES));
   let { moves } = sim.things;
   const yours = new Posture(COATS[coat]);
+  const you = new Keyboard(canvas);
+  const catalogue = new Catalogue(document.querySelector<HTMLElement>('#catalogue')!, (thing, to) => picture.portray(thing, to), (deed, mouse) => {
+    you.wants(deed);
+    // Now it wants to be put somewhere.
+    if (mouse && 'take' in deed) void lookAround();
+  });
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM') mapCanvas.hidden = !mapCanvas.hidden;
+    if (e.code === 'KeyB' && (you.decorating || sim.things.mayDecorate(sim.you))) {
+      you.decorating = !you.decorating;
+      // Out of your own eyes, since what you look at is what you get hold of.
+      picture.outside.end();
+    }
+    // From behind, neither would be before the dot any more.
+    if (you.decorating) return;
     if (e.code === 'KeyV') picture.outside.on = !picture.outside.on;
     if (e.code !== 'KeyC') return;
     coat = (coat + 1) % COATS.length;
@@ -72,7 +91,6 @@ function start(picture: Picture): void {
     keep(COAT, String(coat));
   });
 
-  const you = new Keyboard(canvas);
   const others = sim.others.map((body) => ({ body, mind: new Resident(text.back), posture: new Posture() }));
   const postures = [yours, ...others.map((o) => o.posture)];
   const map = new PlainMap(mapCanvas);
@@ -81,6 +99,9 @@ function start(picture: Picture): void {
   let sound: Sound | null = null;
   for (const deed of ['pointerdown', 'pointerup', 'keydown'] as const) addEventListener(deed, () => (sound ??= new Sound()).wake());
   let last = performance.now();
+  let cameHome = -Infinity;
+  let { refusal } = sim.things;
+  let refusedAt = -Infinity;
   let owed = 0;
   requestAnimationFrame(function frame(now) {
     // The first frame can be stamped a little before `last`.
@@ -98,16 +119,39 @@ function start(picture: Picture): void {
     if (sim.things.moves > moves) {
       ({ moves } = sim.things);
       keep(PLACES, JSON.stringify(sim.things.arrangement()));
+      keep(FINISHES, JSON.stringify(sim.things.finishes));
     }
-    const before = sim.things.before(sim.you);
-    const does = sim.you.car ? (sim.you.car.slow ? text.drive : '') : sim.things.held(sim.you) ? text.put : sim.boards(sim.you) ? text.board : '';
-    const what = does || (before && !sim.you.car ? text.take(text.things[before.name] ?? before.name) : '');
-    const said = sim.heard ?? [what, sim.strays ? text.rewind : ''].filter(Boolean).join(' · ');
+    const may = sim.things.mayDecorate(sim.you);
+    if (!may) [you.decorating, cameHome] = [false, now];
+    if (sim.things.refusal !== refusal) [refusal, refusedAt] = [sim.things.refusal, now];
+    if (catalogue.open !== you.decorating) catalogue.open = you.decorating;
+    if (catalogue.open) catalogue.show(sim.things.sideOf(sim.you), sim.things.finishes, free());
+    aim.hidden = !you.decorating || free();
+    hint.hidden = you.decorating || !free();
+    const said = you.decorating ? (refusal && now - refusedAt < REFUSED ? text.decorating.refused[refusal.why] : decorating(!free())) : about(may && now - cameHome < WELCOME);
     // Told again and again, a screen reader would say it again and again.
     if (caption.textContent !== said) caption.textContent = said;
     if (!mapCanvas.hidden) map.show(sim, between);
     requestAnimationFrame(frame);
   });
+}
+
+/** What you can do with what is before you, or in your hands, or what somebody says. `home` is whether you have just come home. */
+function about(home: boolean): string {
+  const { things, you } = sim;
+  const before = things.before(you);
+  const does = you.car ? (you.car.slow ? text.drive : '') : things.held(you) ? text.put : sim.boards(you) ? text.board : '';
+  const what = does || (before && !you.car ? text.take(text.things[before.kind]!) : '');
+  return sim.heard ?? [what, sim.strays ? text.rewind : '', home && !does ? text.decorate : ''].filter(Boolean).join(' · ');
+}
+
+/** The same while you decorate. */
+function decorating(clicks: boolean): string {
+  const { hold, see, hand } = text.decorating;
+  const held = sim.things.held(sim.you);
+  const before = held ? null : sim.things.before(sim.you);
+  if (held) return hold(text.things[held.kind]!, hand(clicks), held.on !== 'wall');
+  return before ? see(text.things[before.kind]!, hand(clicks)) : '';
 }
 
 /** What was kept of the last visit. */
@@ -121,12 +165,13 @@ function lastTime(what: string): string | null {
   }
 }
 
-function lastPlaces(): Arrangement {
+/** The same where there is more to it than a word. */
+function lastOf(what: string): unknown {
   try {
-    return (JSON.parse(lastTime(PLACES) ?? '{}') as Arrangement | null) ?? {};
+    return JSON.parse(lastTime(what) ?? 'null');
   } catch (error) {
-    console.warn('Nobody knows any more where everything was:', error);
-    return {};
+    console.warn(`Nobody can read the ${what} of last time any more:`, error);
+    return null;
   }
 }
 

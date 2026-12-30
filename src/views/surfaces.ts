@@ -4,6 +4,7 @@ import type { Stuff, World } from '../sim/world';
 import { air, NOISE } from './air';
 import type { Urban } from './masonry';
 import { extras, urban } from './masonry';
+import { finished } from './finishes';
 import { room } from './room';
 
 /** Everything there is a look for: what the simulation's boxes are made of, and what only the picture has. */
@@ -35,6 +36,11 @@ export interface Setting {
   /** What stands about in the room, see `room`. */
   lie: THREE.IUniform<THREE.Vector4[]>;
   foot: THREE.IUniform<number[]>;
+  many: THREE.IUniform<number>;
+  shades: THREE.IUniform<THREE.Vector4[]>;
+  lines: THREE.IUniform<THREE.Vector4[]>;
+  /** What its floor and its walls are done in, see `finishes`. */
+  done: THREE.IUniform<number[]>;
 }
 
 /**
@@ -326,6 +332,8 @@ export function surface(look: Look, where: World, setting: Setting): THREE.Mater
   // What stands still in a world that goes round has the same pattern again after each round.
   const again = forever && ['glass', 'tower', 'pad'].includes(look);
   const extra = extras[look];
+  // Your place is seen from the plaza too.
+  const doneUp = (look === 'plaster' || look === 'wood') && (where.yours || where.name === 'plaza');
   const material = new THREE.MeshStandardMaterial({
     side: look === 'leaves' || look === 'leaf' ? THREE.DoubleSide : THREE.FrontSide,
     // Every leaf brings its own shade.
@@ -361,7 +369,7 @@ export function surface(look: Look, where: World, setting: Setting): THREE.Mater
       #define NEON vec3(1.0, 0.07, 0.46)
       uniform float time, level, polish; uniform sampler2D mirror; uniform vec2 size;
       varying vec3 vHere, vPlace, vOut;
-      ${NOISE}${air(world)}${BEAM}${SKIN}${ROCK}${lamp}${extra?.skin ?? ''}
+      ${NOISE}${air(world)}${BEAM}${SKIN}${ROCK}${lamp}${doneUp ? finished : ''}${extra?.skin ?? ''}
       Skin skin(vec3 p, vec3 n) {
         Skin s = Skin(vec3(0.5), 0.5, 0.0, vec3(0.0), vec3(0.0));
         ${skins[look]}
@@ -370,7 +378,7 @@ export function surface(look: Look, where: World, setting: Setting): THREE.Mater
     );
     swap('fragmentShader', 'map_fragment', `vec3 p = vHere;
       ${again ? `p.x = mod(p.x - ${forever.from.toFixed(1)}, ${forever.length.toFixed(1)});` : ''}
-      Skin s = skin(p, normalize(vOut)); diffuseColor.rgb = s.colour;${look === 'balustrade' ? ' diffuseColor.a = cover;' : ''}`);
+      Skin s = skin(p, normalize(vOut));${doneUp ? ' finish(s, vPlace, normalize(vOut));' : ''} diffuseColor.rgb = s.colour;${look === 'balustrade' ? ' diffuseColor.a = cover;' : ''}`);
     if (look === 'timber' || look === 'leaf') swap('fragmentShader', 'color_fragment', '');
     swap('fragmentShader', 'roughnessmap_fragment', 'float roughnessFactor = s.rough;');
     swap('fragmentShader', 'metalnessmap_fragment', 'float metalnessFactor = s.metal;');

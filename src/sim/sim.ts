@@ -126,13 +126,15 @@ export class Sim implements Surroundings {
     const using = new Set(all.filter((_, i) => intents[i]!.use));
     const wanting = new Set([...using].filter((one) => !this.using.has(one) && !one.rewinding));
     this.using = using;
+    const deeds = new Map(all.map((one, i) => [one, intents[i]!] as const).filter(([one, { decorate }]) => decorate && this.things.mayDecorate(one)).map(([one, { deed }]) => [one, deed]));
     for (const one of wanting) {
       if (one.car) one.leave();
-      else if (this.boards(one)) one.enter(this.car!);
+      // Whoever decorates has their hands on the furniture.
+      else if (!deeds.has(one) && this.boards(one)) one.enter(this.car!);
       else continue;
       wanting.delete(one);
     }
-    this.things.step(all, wanting);
+    this.things.step(all, wanting, deeds);
     // Where you go round, it does with you, or it would be gone from behind you.
     if (left?.world === world && world.forever && at[0] - this.body.at[0] > world.forever.length / 2) left.shift(-world.forever.length);
     this.fetch();

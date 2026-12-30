@@ -9,7 +9,7 @@ export interface Box {
   max: Vec;
   of: Stuff;
   throws?: Throw;
-  /** Nothing to bump into: light, or a rug. It holds nobody up and stops nobody. */
+  /** Nothing to bump into: light. It holds nobody up and stops nobody. */
   bare?: true;
   /** An upright cylinder that fills it, for whoever bumps into it. */
   round?: true;
@@ -56,20 +56,27 @@ export interface World {
   /** The world that is seen from it, and it from there. Both are told in the same measures, so what is in the one is at the same place in the other. Nobody gets across but through a door. */
   outlook?: World;
   /** What can be picked up in it, and where that is at first. From then on it is wherever it was put. */
-  things?: readonly (Thing & Place)[];
+  things?: readonly (Thing & Place & { name: string })[];
+  /** Whoever is in it may decorate it: everything there is to get for it, the room that has walls to hang it on, from corner to corner, and what its floor and its walls can be done in, with that of the beginning first. */
+  yours?: { catalogue: readonly Thing[]; from: Vec; to: Vec; finishes: { floor: readonly string[]; wall: readonly string[] } };
   /** Where your car belongs. */
   parking?: Place;
   solids: readonly Box[];
   doorways: readonly Doorway[];
 }
 
-/** Something to pick up. `parts` are told from the middle of its foot, with -z to its back. */
+/**
+ * Something to pick up. `parts` are told from the middle of its foot, with -z to its back. What is `on` a wall is told
+ * from a place on that, with the wall behind it, and what hangs from the ceiling from where it does. What lies on the
+ * floor is flat, and nothing to bump into.
+ */
 export interface Thing {
-  readonly name: string;
+  readonly kind: string;
   readonly parts: readonly Box[];
+  readonly on?: 'wall' | 'ceiling' | 'floor';
 }
 
-/** Where something stands, by the middle of its foot. The yaw goes by quarter turns, as everything solid does. */
+/** Where something is, as its parts are told. The yaw goes by quarter turns, as everything solid does. */
 export type Place = Readonly<Pick<Doorway, 'at' | 'yaw'>>;
 
 /** How far boxes side by side reach into each other, so that no light gets through between them. */

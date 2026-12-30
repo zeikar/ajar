@@ -7,7 +7,7 @@ import type { Passage, Pose } from '../sim/door';
 import { carry, OPENING, placedAt, SEAM, seenFrom } from '../sim/door';
 import type { Sim } from '../sim/sim';
 import { BODY } from '../sim/someone';
-import type { Doorway, World } from '../sim/world';
+import type { Doorway, Thing, World } from '../sim/world';
 import { add, turn } from '../sim/world';
 import type { Bearings } from './car';
 import type { Posture } from './figure';
@@ -107,13 +107,22 @@ export class Picture implements View {
     // Whoever sits in the car goes up and down with it.
     for (const [i, { feet }] of people.entries()) feet.at = add(feet.at, [0, (sim.everybody[i]!.car ? car.lift.at : 0) - BODY.eye, 0]);
     const share = 1 - Math.exp(-14 * Math.min(0.1, this.now.time - (was?.time ?? 0)));
+    const chosen = sim.things.decorates(sim.you) ? (sim.things.held(sim.you) ?? sim.things.before(sim.you)) : null;
     for (const scene of this.scenes.values()) {
       scene.place(people, car);
-      scene.arrange(sim.things.all, share);
+      scene.arrange(sim.things, share, chosen);
     }
     this.stepOnto(sim);
     this.composer.render();
     this.first = false;
+  }
+
+  /** A small picture of something for your place, with nothing behind it. */
+  portray(thing: Thing, to: HTMLCanvasElement): void {
+    // It is far from both, but their shaders count on them.
+    this.cut.set(new THREE.Vector3(0, 1, 0), 1e4);
+    this.floor.constant = 1e4;
+    for (const [world, scene] of this.scenes) if (world.yours) scene.portray(thing, to, this.renderer);
   }
 
   /** Only the neon world has polished floors at more than one height. */
