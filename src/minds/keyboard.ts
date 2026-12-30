@@ -1,6 +1,8 @@
 import type { Intent, Look } from '../sim/someone';
+import { DT } from '../sim/someone';
 import type { Deed } from '../sim/things';
 import type { Mind } from './mind';
+import { readingTime } from './mind';
 
 /** Radians per pixel. */
 const MOUSE = 0.0022;
@@ -27,6 +29,12 @@ export class Keyboard implements Mind {
   /** Whether you are decorating. */
   decorating = false;
   private readonly deeds: Deed[] = [];
+  /** Whether you are typing something to say. */
+  typing = false;
+  /** What you say, and for how many steps yet. */
+  private saying: { words: string; steps: number } | null = null;
+  /** A breath before it, or the same words twice would be heard as once. */
+  private breath = false;
   private left = 0;
   private up = 0;
 
@@ -46,8 +54,7 @@ export class Keyboard implements Mind {
       if (e.key === 'Meta') this.held.clear();
       this.held.delete(e.code);
     });
-    // Whatever is let go of while another window has the keyboard is never heard of here.
-    addEventListener('blur', () => this.held.clear());
+    addEventListener('blur', () => this.letGo());
     canvas.addEventListener('mousedown', (e) => {
       // The first click only gets hold of the mouse.
       if (this.decorating && e.button === 0 && document.pointerLockElement === canvas) this.tapped.add('KeyG');
@@ -74,11 +81,26 @@ export class Keyboard implements Mind {
     if (this.decorating) this.deeds.push(deed);
   }
 
+  /** To say that, for as long as it takes to read. */
+  says(words: string): void {
+    this.saying = { words, steps: readingTime(words) / DT };
+    this.breath = true;
+  }
+
+  /** Whatever is let go of from now on is never heard of here. */
+  letGo(): void {
+    this.held.clear();
+    this.tapped.clear();
+  }
+
   think(): Intent {
     const down = (name: keyof typeof keys): boolean => keys[name].some((k) => this.held.has(k));
     const [jump, use] = (['jump', 'use'] as const).map((name) => down(name) || keys[name].some((k) => this.tapped.has(k))) as [boolean, boolean];
     this.tapped.clear();
     const deed = this.deeds.shift();
+    if (this.saying && this.saying.steps-- <= 0) this.saying = null;
+    const say = this.breath ? '' : (this.saying?.words ?? (this.typing ? '' : null));
+    this.breath = false;
     return {
       walk: { right: Number(down('right')) - Number(down('left')), ahead: Number(down('ahead')) - Number(down('back')) },
       look: { left: 0, up: 0 },
@@ -89,6 +111,7 @@ export class Keyboard implements Mind {
       rewind: down('rewind') && !this.decorating,
       decorate: this.decorating,
       ...(deed && { deed }),
+      ...(say !== null && { say }),
     };
   }
 

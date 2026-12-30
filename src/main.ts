@@ -2,9 +2,11 @@ import './style.css';
 import { Catalogue } from './catalogue';
 import { Keyboard } from './minds/keyboard';
 import { HOME, Resident } from './minds/resident';
+import { SmallTalk } from './minds/talk';
 import { ajar } from './sim/ajar';
 import { DT } from './sim/someone';
 import type { Arrangement } from './sim/things';
+import { TalkField } from './talk-field';
 import { language, text } from './text';
 import { Bearings } from './views/car';
 import { COATS } from './views/coats';
@@ -20,11 +22,14 @@ const LONGEST = 0.1;
 const [COAT, PLACES, FINISHES] = ['ajar coat', 'ajar home', 'ajar finishes'];
 /** For how many milliseconds you are told that you can decorate when you come home, and why something you asked for while you decorate wasn't done. */
 const [WELCOME, REFUSED] = [8000, 2500];
+/** How near somebody has to be for you to be told that you can talk to them, in metres. */
+const CHAT = 5;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#picture')!;
 const mapCanvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const caption = document.querySelector<HTMLElement>('#caption')!;
 const hint = document.querySelector<HTMLElement>('#hint')!;
+const yourWords = document.querySelector<HTMLElement>('#yours')!;
 const aim = document.querySelector<HTMLElement>('#aim')!;
 document.documentElement.lang = language;
 
@@ -73,6 +78,11 @@ function start(picture: Picture): void {
     // Now it wants to be put somewhere.
     if (mouse && 'take' in deed) void lookAround();
   });
+  let talked = false;
+  const field = new TalkField(document.querySelector<HTMLFormElement>('#talk')!, (words) => {
+    you.says(words);
+    talked ||= sim.inEarshot.length > 0;
+  });
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM') mapCanvas.hidden = !mapCanvas.hidden;
@@ -81,8 +91,14 @@ function start(picture: Picture): void {
       // Out of your own eyes, since what you look at is what you get hold of.
       picture.outside.end();
     }
-    // From behind, neither would be before the dot any more.
+    // From behind, neither would be before the dot any more. And the keys are taken.
     if (you.decorating) return;
+    if (e.key === 'Enter') {
+      // Or the field would be sent at once.
+      e.preventDefault();
+      you.letGo();
+      field.open = true;
+    }
     if (e.code === 'KeyV') picture.outside.on = !picture.outside.on;
     if (e.code !== 'KeyC') return;
     coat = (coat + 1) % COATS.length;
@@ -91,7 +107,7 @@ function start(picture: Picture): void {
     keep(COAT, String(coat));
   });
 
-  const others = sim.others.map((body) => ({ body, mind: new Resident(text.back), posture: new Posture() }));
+  const others = sim.others.map((body) => ({ body, mind: new Resident(text.back, new SmallTalk(text.small)), posture: new Posture() }));
   const postures = [yours, ...others.map((o) => o.posture)];
   const map = new PlainMap(mapCanvas);
   const gait = new Gait(still);
@@ -109,6 +125,7 @@ function start(picture: Picture): void {
     picture.sharpness.tell((now - last) / 1000);
     last = now;
     sim.turn(you.turned());
+    you.typing = field.open;
     for (; owed >= DT; owed -= DT) sim.step(you.think(), ...others.map(({ body, mind }) => mind.think(sim.senses(body))));
     const between = owed / DT;
     gait.follow(sim, between);
@@ -127,8 +144,12 @@ function start(picture: Picture): void {
     if (catalogue.open !== you.decorating) catalogue.open = you.decorating;
     if (catalogue.open) catalogue.show(sim.things.sideOf(sim.you), sim.things.finishes, free());
     aim.hidden = !you.decorating || free();
-    hint.hidden = you.decorating || !free();
-    const said = you.decorating ? (refusal && now - refusedAt < REFUSED ? text.decorating.refused[refusal.why] : decorating(!free())) : about(may && now - cameHome < WELCOME);
+    hint.hidden = you.decorating || field.open || !free();
+    if (field.open) field.show(sim.inEarshot.length > 0);
+    const yourLine = sim.body.saying ?? '';
+    yourWords.hidden = !yourLine;
+    if (yourLine && yourWords.textContent !== yourLine) yourWords.textContent = yourLine;
+    const said = you.decorating ? (refusal && now - refusedAt < REFUSED ? text.decorating.refused[refusal.why] : decorating(!free())) : about(may && now - cameHome < WELCOME, !talked && !field.open);
     // Told again and again, a screen reader would say it again and again.
     if (caption.textContent !== said) caption.textContent = said;
     if (!mapCanvas.hidden) map.show(sim, between);
@@ -136,13 +157,15 @@ function start(picture: Picture): void {
   });
 }
 
-/** What you can do with what is before you, or in your hands, or what somebody says. `home` is whether you have just come home. */
-function about(home: boolean): string {
+/** What you can do with what is before you, or in your hands, or what somebody says. `home` is whether you have just come home, and `talk` whether to tell you that you can talk to somebody before you. */
+function about(home: boolean, talk: boolean): string {
   const { things, you } = sim;
   const before = things.before(you);
   const does = you.car ? (you.car.slow ? text.drive : '') : things.held(you) ? text.put : sim.boards(you) ? text.board : '';
   const what = does || (before && !you.car ? text.take(text.things[before.kind]!) : '');
-  return sim.heard ?? [what, sim.strays ? text.rewind : '', home && !does ? text.decorate : ''].filter(Boolean).join(' · ');
+  const near = talk && !what && sim.senses().others.some((o) => Math.hypot(o.at[0] - sim.body.at[0], o.at[2] - sim.body.at[2]) < CHAT);
+  if (sim.heard !== null) return sim.heard || '…';
+  return [what, sim.strays ? text.rewind : '', home && !does ? text.decorate : '', near ? text.talk.hint : ''].filter(Boolean).join(' · ');
 }
 
 /** The same while you decorate. */

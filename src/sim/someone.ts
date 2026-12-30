@@ -67,7 +67,7 @@ export interface Intent {
   jump: boolean;
   /** For as long as it goes on. */
   wave: boolean;
-  /** The words, for as long as it takes to say them. */
+  /** The words, for as long as it takes to say them. None yet (`''`) is to be about to say something. */
   say?: string;
   /** To hold the sail up, for as long as it goes on. */
   sail?: boolean;
@@ -100,6 +100,8 @@ export interface Senses {
   doorways: readonly Doorway[];
   /** Whoever it can see or hear. */
   others: readonly Readonly<Body>[];
+  /** Whose words it makes out, if they say something. */
+  heard: readonly Readonly<Body>[];
 }
 
 /** `at` is between the feet. */
@@ -108,6 +110,7 @@ export interface Body extends Pose {
   /** What it stands on, or null in the air. */
   on: Stuff | null;
   waving: boolean;
+  /** `''` is to be about to. */
   saying: string | null;
   /** Whether it has its sail up. */
   sailing: boolean;

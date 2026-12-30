@@ -12,7 +12,7 @@ const SHOVE = 6;
 /** How far away somebody is still heard, in metres, and how far to the side the eyes see, as a cosine. */
 const HEARD = 3;
 const ASIDE = 0.25;
-/** How far away you still make out what somebody says. */
+/** How far away anybody still makes out what somebody says. */
 const WORDS = 10;
 /** From where you may be seen, in metres behind your eyes. What is in front of them looks back at you. */
 const AROUND = [0, 3.3, -2.7];
@@ -100,7 +100,7 @@ export class Sim implements Surroundings {
     this.you.turn(look);
   }
 
-  /** What somebody has to go by: whoever is in front of their eyes, with nothing between, or so near that they hear them. */
+  /** What somebody has to go by: whoever is in front of their eyes, with nothing between, or near enough to hear, which is further for whoever speaks. */
   senses(who = this.you): Senses {
     const { at, yaw, pitch, on, world } = who.body;
     const eye = who.eye(1).at;
@@ -108,9 +108,10 @@ export class Sim implements Surroundings {
       if (body.world !== world) return false;
       const [x, y, z] = turn(minus(body.at, at), -yaw);
       const far = Math.hypot(x, z);
-      return Math.hypot(far, y) < HEARD || (-z > ASIDE * far && !this.solidsOf(world).some((b) => entry(b, eye, [body.at[0], body.at[1] + BODY.eye, body.at[2]]) !== null));
+      return Math.hypot(far, y) < (body.saying === null ? HEARD : WORDS) || (-z > ASIDE * far && !this.solidsOf(world).some((b) => entry(b, eye, [body.at[0], body.at[1] + BODY.eye, body.at[2]]) !== null));
     };
-    return { at, yaw, pitch, stands: on !== null, doorways: world.doorways, others: this.everybody.filter((o) => o !== who && seen(o)).map((o) => o.body) };
+    const others = this.everybody.filter((o) => o !== who && seen(o)).map((o) => o.body);
+    return { at, yaw, pitch, stands: on !== null, doorways: world.doorways, others, heard: others.filter((o) => Math.hypot(...minus(o.at, at)) < WORDS) };
   }
 
   step(intent: Intent, ...others: readonly Intent[]): void {
@@ -215,10 +216,15 @@ export class Sim implements Surroundings {
     return sum;
   }
 
-  /** What you hear somebody say. */
+  /** What you hear somebody say, or `''` if they are about to. */
   get heard(): string | null {
+    return this.inEarshot.find((one) => one.saying !== null)?.saying ?? null;
+  }
+
+  /** Whoever hears you when you say something, and you them. */
+  get inEarshot(): readonly Readonly<Body>[] {
     const { world, at } = this.body;
-    return this.others.find(({ body }) => body.saying && body.world === world && Math.hypot(...minus(body.at, at)) < WORDS)?.body.saying ?? null;
+    return this.others.map((one) => one.body).filter((body) => body.world === world && Math.hypot(...minus(body.at, at)) < WORDS);
   }
 
   /** How far the leaf of a door is open, in radians: as far as whoever is nearest to it has it, or a car that was left there. */

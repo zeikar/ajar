@@ -53,6 +53,36 @@ body {
   padding: 0;
 }
 
+/* What you said yourself, quieter than what you are told. */
+#words #yours {
+  padding: 6px 14px;
+  background: rgb(12 14 24 / 48%);
+}
+
+#talk {
+  width: min(100%, 480px);
+  pointer-events: auto;
+}
+
+#talk input {
+  width: 100%;
+  padding: 11px 18px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 10px;
+  background: rgb(12 14 24 / 72%);
+  color: #fff;
+  font: 18px/1.5 system-ui, sans-serif;
+}
+
+#talk input:focus {
+  outline: 2px solid #ffcf87;
+  outline-offset: -1px;
+}
+
+#talk input::placeholder {
+  color: rgb(255 255 255 / 70%);
+}
+
 #hint strong {
   display: block;
   font-size: 20px;

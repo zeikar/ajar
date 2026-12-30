@@ -1,10 +1,15 @@
+import { smallTalk } from './small-talk';
+
 const en = {
   look: 'Click to look around',
   keys: 'WASD to walk · Space to jump · hold E for the sail · Best with sound',
   you: 'C for another coat · V to see yourself · F to wave · Esc to let go of the mouse',
   road: 'The neon road never ends. Hold R on it to go back to the plaza',
   yours: 'The third door leads to your own place. Press B in there to decorate it',
-  someone: "Someone lives on the plaza. They aren't a real person.",
+  someone: "Someone lives on the plaza. They aren't a real person. Press Enter near them to talk",
+  /** To say something: the hint, and the field while somebody hears you or nobody does. */
+  talk: { hint: 'Enter to say something', say: 'Say something · Enter to send', alone: 'Nobody is close enough to hear you' },
+  small: smallTalk.en,
   /** What whoever lives on the plaza says to you when you come back out of a door: `soon` if you were hardly gone. */
   back: {
     low: {
@@ -108,7 +113,9 @@ const ko: typeof en = {
   you: 'C 코트 갈아입기 · V 내 모습 보기 · F 손 흔들기 · Esc 마우스 놓기',
   road: '네온 길은 끝이 없어요. 거기서 R을 꾹 누르고 있으면 광장으로 돌아와요',
   yours: '세 번째 문은 내 집이에요. 거기서 B를 누르면 마음대로 꾸밀 수 있어요',
-  someone: '광장에 누군가 살아요. 진짜 사람은 아니에요.',
+  someone: '광장에 누군가 살아요. 진짜 사람은 아니에요. 가까이서 Enter를 누르면 말을 걸 수 있어요',
+  talk: { hint: 'Enter 말 걸기', say: '하고 싶은 말을 쓰고 Enter', alone: '들릴 만한 곳에 아무도 없어요' },
+  small: smallTalk.ko,
   back: {
     low: {
       soon: '벌써 왔어요? 거긴 뛰어 봐야 알아요.',

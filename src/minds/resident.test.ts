@@ -11,11 +11,15 @@ import { DT } from '../sim/someone';
 import type { Doorway, Vec, World } from '../sim/world';
 import type { Lines } from './resident';
 import { HOME, LOW, PLAZA, Resident } from './resident';
+import { readingTime } from './mind';
+import type { Answers } from './talk';
 import { walkTo } from './walker';
 
 const still: Intent = { walk: { right: 0, ahead: 0 }, look: { left: 0, up: 0 }, jump: false, wave: false };
 /** Every line another, to know which it was. */
 const LINES: Lines = { low: { soon: 'low, soon', later: ['low 1', 'low 2'] }, neon: { soon: 'neon, soon', later: ['neon 1', 'neon 2'] }, home: { soon: 'home, soon', later: ['home 1', 'home 2'] } };
+/** Says the same back. */
+const answers: Answers = { to: (words) => ({ say: `${words}?` }) };
 const flat = (a: Vec, b: Vec): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const pose = (world: World, at: Vec, yaw = 0): Pose => ({ world, at, yaw, pitch: 0 });
 /** Out of everybody's way. */
@@ -30,7 +34,7 @@ function seeded(seed: number): () => number {
 
 /** The resident and you, for so many seconds. `seen` is asked after every step, and may end it by saying true. */
 function live(sim: Sim, seed: number, seconds: number, seen: (one: Body, intent: Intent, time: number) => boolean | void, you: (one: Body, time: number) => Intent = () => still): boolean {
-  const resident = new Resident(LINES, seeded(seed));
+  const resident = new Resident(LINES, answers, seeded(seed));
   const one = sim.others[0]!;
   for (let i = 0; i < seconds / DT; i++) {
     const intent = resident.think(sim.senses(one));
@@ -231,6 +235,69 @@ it('stays about for a while when you go in at a door', () => {
   }
 });
 
+/** You stand before it and say these things, each at its time, and type for so long before. */
+const talking = (lines: readonly (readonly [at: number, words: string])[], typing = 0) => (time: number): Intent => {
+  const now = lines.find(([at]) => time >= at && time < at + 2);
+  const soon = lines.some(([at]) => time >= at - typing && time < at);
+  return now ? { ...still, say: now[1] } : soon ? { ...still, say: '' } : still;
+};
+
+it('answers whoever talks to it, to their face, each thing once', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const sim = ajar(HOME);
+    const you = talking([[12, 'one'], [20, 'two'], [23, 'three'], [40, 'two']]);
+    const at: number[] = [];
+    const heard = hears(sim, seed, 60, (time, one) => ({ ...after(sim, 2)(one), ...('say' in you(time) && { say: you(time).say! }) }), (one, time) => {
+      at.push(time);
+      const [x, z] = [sim.body.at[0] - one.at[0], sim.body.at[2] - one.at[2]];
+      expect(-(Math.sin(one.yaw) * x + Math.cos(one.yaw) * z) / Math.hypot(x, z)).toBeGreaterThan(0.9);
+    });
+    expect(heard, `${seed}`).toEqual(['one?', 'two?', 'three?', 'two?']);
+    [12, 20, 23, 40].forEach((asked, i) => expect(at[i]! - asked, `${seed}`).toBeLessThan(3));
+  }
+});
+
+it('hears whoever talks behind its back, but nobody far away or in another world', () => {
+  const says = (you: Pose): string[] => {
+    const sim = new Sim(worlds, doors, you, [HOME]);
+    return hears(sim, 1, 12, talking([[1, 'hey']]));
+  };
+  expect(says(pose(plaza, [-0.3, 0, -4]))).toEqual(['hey?']);
+  expect(says(pose(plaza, [5, 0, 8]))).toEqual(['hey?']);
+  expect(says(pose(low, [-12, 0, 0]))).toEqual([]);
+  // In plain sight, but too far off.
+  const sim = new Sim(worlds, doors, pose(plaza, [0, 0, -8]), [pose(plaza, [0, 0, 8])]);
+  live(sim, 1, 12, (_, { say }) => void expect(say).toBeUndefined(), (_, time) => talking([[1, 'hey']])(time));
+});
+
+it('says all of it to somebody it can no longer see', () => {
+  const long = 'as long as this one here, which takes a while';
+  const sim = new Sim(worlds, doors, pose(plaza, [-3, 0, -2]), [HOME]);
+  let steps = 0;
+  live(sim, 1, 15, (_, { say }) => void (say && steps++), (_, time) => talking([[1, long]])(time));
+  expect(steps * DT).toBeCloseTo(readingTime(`${long}?`), 1);
+});
+
+it('waves back in the middle of a talk', () => {
+  const sim = ajar(HOME);
+  let [spoke, waved] = [false, false];
+  live(sim, 1, 24, (_, { say, wave }) => void ((spoke ||= !!say), (waved ||= spoke && !!wave)), (one, time) => ({ ...after(sim, 2)(one), ...(time > 12 && time < 14 && { say: 'hey' }), wave: time > 16 && time < 18 }));
+  expect(waved).toBe(true);
+});
+
+it('stays with whoever is typing, but not for ever', () => {
+  const sim = ajar(HOME);
+  let moved = 0;
+  let from: Vec | null = null;
+  live(sim, 2, 120, (one, { say }, time) => {
+    if (time > 14 && time < 30) from ??= one.at;
+    if (from && time < 45) moved = Math.max(moved, flat(one.at, from));
+    if (say) throw new Error('nobody has said anything yet');
+  }, (one, time) => ({ ...after(sim, 2)(one), ...(time > 12 && { say: '' }) }));
+  expect(moved).toBeLessThan(0.8);
+  expect(flat(sim.others[0]!.body.at, from!) + (sim.others[0]!.body.world === plaza ? 0 : 9)).toBeGreaterThan(1);
+});
+
 it('says nothing about what it has not seen, or saw too long ago', () => {
   const quiet = (seed: number, seconds: number, what: string, you: (sim: Sim) => (time: number) => Intent): void => {
     const sim = ajar(HOME);
@@ -259,7 +326,7 @@ it('says nothing about what it has not seen, or saw too long ago', () => {
 it('tells going in from looking in, and lets a word go that it had no chance to say', () => {
   /** What it says when it sees you on the sill of the left door, then nothing of you, and then you near it again. */
   const says = (speed: number, turnsAfter: number, again = false): (string | undefined)[] => {
-    const resident = new Resident(LINES, seeded(1));
+    const resident = new Resident(LINES, answers, seeded(1));
     const you = { ...ajar(HOME).body, at: placedAt(leftDoorway, [0, 0, 0.05]), velocity: [0, 0, -speed] as Vec };
     const [at, back] = [[-3, 0, 8], [-3, 0, 3]] as const;
     let yaw = 0;
@@ -270,7 +337,7 @@ it('tells going in from looking in, and lets a word go that it had no chance to 
       // And in once more, but only for two.
       const over = again && time > 24 && time < 26;
       if (again && time > 23.5 && time < 24) Object.assign(you, { at: placedAt(leftDoorway, [0, 0, 0.05]), velocity: [0, 0, -speed] });
-      const intent = resident.think({ at, yaw, pitch: 0, stands: true, doorways: plaza.doorways, others: over || (time > 1 && time < 21) ? [] : [you] });
+      const intent = resident.think({ at, yaw, pitch: 0, stands: true, doorways: plaza.doorways, others: over || (time > 1 && time < 21) ? [] : [you], heard: [] });
       yaw += intent.look.left;
       if (intent.say !== said.at(-1)) said.push(intent.say);
     }
