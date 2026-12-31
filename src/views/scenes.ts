@@ -17,8 +17,7 @@ import { Ghost } from './ghost';
 import { Portraits } from './portrait';
 import { LAMPS, lampOf, LINE_OUT, LINES } from './room';
 import { beacon, blocks, crags, islands, mist, motes, outlines, skyline, trees, water } from './scenery';
-import type { Posture } from './figure';
-import { Figure } from './figure';
+import { Figure, Posture } from './figure';
 import type { Look, Setting } from './surfaces';
 import { surface } from './surfaces';
 
@@ -58,6 +57,8 @@ function blind(): THREE.Mesh {
 
 /** What is drawn in another way than as the boxes that stand for it. */
 const drawnApart: readonly Stuff[] = ['bark', 'leaves', 'tower', 'block', 'thing'];
+/** What a figure shows until it is told whom: shaders are built for shapes, and these are built before anybody is there. */
+const anybody = new Posture();
 /** How near the sill, in metres, somebody stands who may still reach over it, with a leg or the hem of a coat. */
 const OVER = 1.5;
 /** The mist at a door, by the world it is in and the one behind. */
@@ -333,6 +334,7 @@ export class WorldScene {
     const { look, cut } = this.halved();
     const figure = new Figure(look);
     figure.lookOut(false);
+    figure.hold(anybody, true);
     this.people.push({ figure, cut, near: false });
     this.scene.add(figure.object);
   }

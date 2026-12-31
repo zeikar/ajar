@@ -98,6 +98,23 @@ export class Picture implements View {
     this.composer.addPass(new OutputPass());
   }
 
+  /**
+   * Builds the shaders of every world before the first picture, many at once and with the page still alive. Built when
+   * they are first drawn, they would wait for one another, and nothing would move for seconds.
+   */
+  async load(): Promise<void> {
+    // Straight to the screen, they would be other shaders.
+    this.renderer.setRenderTarget(this.mirror);
+    const all = [...this.scenes.values()].map(({ scene }) => this.renderer.compileAsync(scene, this.camera));
+    this.renderer.setRenderTarget(null);
+    await Promise.all(all);
+  }
+
+  /** Waits until the graphics card is done with what `show` asked of it. */
+  async drawn(): Promise<void> {
+    await this.renderer.readRenderTargetPixelsAsync(this.mirror, 0, 0, 1, 1, new Uint16Array(4));
+  }
+
   show(sim: Sim, between: number, gait: Gait, postures: readonly Posture[], car: Bearings): void {
     this.camera.fov = VIEW.high + VIEW.more * gait.rush;
     this.fit();

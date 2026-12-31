@@ -33,11 +33,98 @@
         gtag("config", "G-TL9N5ZKRN2", gaInternal ? { traffic_type: "internal" } : {});
       }
     </script>
+    <!-- What is seen until there is a picture. It doesn't wait for the scripts, and only transforms and opacity move, since they go on while the page is busy. -->
+    <style>
+      #first {
+        --floor: 64%;
+        --u: min(1vh, 1.6vw);
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background: linear-gradient(#141a36, #1b2244 var(--floor), #2b2f56 var(--floor), #1c2245);
+        color: #ffe9c9;
+        font: 300 16px/1.6 system-ui, sans-serif;
+        text-align: center;
+        /* In through the gap. */
+        transform-origin: calc(50% - 6 * var(--u)) 44%;
+        transition: transform 0.9s cubic-bezier(0.6, 0, 0.9, 0.6), opacity 0.7s 0.2s;
+      }
+      #first.open {
+        transform: scale(5);
+        opacity: 0;
+        pointer-events: none;
+      }
+      #first .door {
+        position: absolute;
+        bottom: calc(100% - var(--floor));
+        left: calc(50% - 13 * var(--u));
+        width: calc(26 * var(--u));
+        height: calc(50 * var(--u));
+        border: calc(1.1 * var(--u)) solid #c8954a;
+        border-bottom: 0;
+        background: linear-gradient(#6ea6e8, #b9d2ee 55%, #ffe3b8 92%);
+        box-shadow: 0 0 calc(9 * var(--u)) rgb(255 214 150 / 16%);
+        perspective: calc(90 * var(--u));
+      }
+      #first .leaf {
+        height: 100%;
+        background: linear-gradient(100deg, #39406e, #20284f 70%);
+        transform: rotateY(-50deg);
+        transform-origin: right;
+        animation: ajar 14s cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
+      }
+      /* What falls through the gap. */
+      #first .light {
+        position: absolute;
+        top: var(--floor);
+        left: calc(50% - 62 * var(--u));
+        width: calc(74 * var(--u));
+        height: 36%;
+        /* Short, since the words would be hard to read on it. */
+        background: radial-gradient(farthest-side at 69% 0, rgb(255 224 172 / 75%), rgb(255 214 160 / 0%)) 0 0 / 100% calc(16 * var(--u)) no-repeat;
+        clip-path: polygon(66.5% 0, 82% 0, 74% 100%, 0 100%);
+        transform-origin: 66.5% 0;
+        animation: light 14s cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
+      }
+      @keyframes ajar {
+        from { transform: rotateY(-32deg); }
+        to { transform: rotateY(-64deg); }
+      }
+      @keyframes light {
+        from { opacity: 0.45; transform: scaleX(0.6); }
+      }
+      #first > :last-child {
+        position: absolute;
+        inset: calc(var(--floor) + 7 * var(--u)) 24px auto;
+      }
+      #first h1 {
+        margin: 0 -0.3em 0 0;
+        font-size: clamp(30px, 8 * var(--u), 72px);
+        font-weight: 200;
+        line-height: 1.2;
+        letter-spacing: 0.3em;
+      }
+      #first p {
+        min-height: 1.6em;
+        margin: 0.4em auto 0;
+        max-width: 32em;
+        word-break: keep-all;
+        text-wrap: balance;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #first * {
+          animation: none !important;
+        }
+        #first.open {
+          transform: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <canvas id="picture"></canvas>
     <canvas id="map" hidden></canvas>
-    <div id="words">
+    <div id="words" inert>
       <p id="yours" hidden></p>
       <p id="caption" role="status"></p>
       <p id="hint"></p>
@@ -46,6 +133,14 @@
       <section id="catalogue" hidden></section>
     </div>
     <div id="aim" hidden></div>
+    <div id="first">
+      <div class="door"><div class="leaf"></div></div>
+      <div class="light"></div>
+      <div>
+        <h1>Ajar</h1>
+        <p role="status"></p>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

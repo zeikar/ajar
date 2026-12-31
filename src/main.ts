@@ -32,6 +32,9 @@ const hint = document.querySelector<HTMLElement>('#hint')!;
 const credit = document.querySelector<HTMLElement>('#credit')!;
 const yourWords = document.querySelector<HTMLElement>('#yours')!;
 const aim = document.querySelector<HTMLElement>('#aim')!;
+/** The page before there is a picture. */
+const first = document.querySelector<HTMLElement>('#first')!;
+const firstWords = first.querySelector('p')!;
 document.documentElement.lang = language;
 
 const sim = ajar(HOME);
@@ -46,9 +49,18 @@ function openPicture(): Picture | null {
   }
 }
 
+firstWords.textContent = text.opening;
+// It has to be on the screen before the graphics card gets busy. A tab behind others is never asked for a picture, and goes on without.
+await new Promise((go) => {
+  requestAnimationFrame(() => setTimeout(go));
+  setTimeout(go, 300);
+});
 const picture = openPicture();
-if (picture) start(picture);
-else hint.textContent = text.noWebgl;
+if (picture) {
+  // Without it the first picture only takes longer.
+  await picture.load().catch(console.error);
+  start(picture);
+} else firstWords.textContent = text.noWebgl;
 
 function start(picture: Picture): void {
   const look = document.createElement('strong');
@@ -86,6 +98,8 @@ function start(picture: Picture): void {
     // Now it wants to be put somewhere.
     if (mouse && 'take' in deed) void lookAround();
   });
+  /** Whether the first picture is there. Until then the keys open nothing that nobody could see. */
+  let open = false;
   // Back from there, Enter is for talking again.
   credit.addEventListener('click', () => (document.activeElement as HTMLElement | null)?.blur());
   let talked = false;
@@ -94,7 +108,7 @@ function start(picture: Picture): void {
     talked ||= sim.inEarshot.length > 0;
   });
   addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM') mapCanvas.hidden = !mapCanvas.hidden;
     if (e.code === 'KeyB' && (you.decorating || sim.things.mayDecorate(sim.you))) {
       you.decorating = !you.decorating;
@@ -131,7 +145,8 @@ function start(picture: Picture): void {
   let { refusal } = sim.things;
   let refusedAt = -Infinity;
   let owed = 0;
-  requestAnimationFrame(function frame(now) {
+  requestAnimationFrame(frame);
+  function frame(now: number): void {
     // The first frame can be stamped a little before `last`.
     owed += Math.min(Math.max(0, now - last) / 1000, LONGEST);
     picture.sharpness.tell((now - last) / 1000);
@@ -165,8 +180,19 @@ function start(picture: Picture): void {
     // Told again and again, a screen reader would say it again and again.
     if (caption.textContent !== said) caption.textContent = said;
     if (!mapCanvas.hidden) map.show(sim, between);
-    requestAnimationFrame(frame);
-  });
+    if (open) requestAnimationFrame(frame);
+    else void enter();
+  }
+
+  /** Goes in once the first picture is there. The graphics card has everything to load for it, and is asked for nothing else until then. */
+  async function enter(): Promise<void> {
+    await picture.drawn().catch(console.error);
+    open = true;
+    first.classList.add('open');
+    document.querySelector<HTMLElement>('#words')!.inert = false;
+    setTimeout(() => first.remove(), 1000);
+    requestAnimationFrame((now) => frame((last = now)));
+  }
 }
 
 /** What you can do with what is before you, or in your hands, or what somebody says. `home` is whether you have just come home, and `talk` whether to tell you that you can talk to somebody before you. */
