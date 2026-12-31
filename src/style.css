@@ -88,6 +88,20 @@ body {
   font-size: 20px;
 }
 
+#credit {
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: rgb(12 14 24 / 72%);
+  color: #fff;
+  font: 13px/1.6 system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+#credit a {
+  color: inherit;
+  text-underline-offset: 2px;
+}
+
 #aim {
   position: fixed;
   inset: 50% auto auto 50%;

@@ -29,6 +29,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#picture')!;
 const mapCanvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const caption = document.querySelector<HTMLElement>('#caption')!;
 const hint = document.querySelector<HTMLElement>('#hint')!;
+const credit = document.querySelector<HTMLElement>('#credit')!;
 const yourWords = document.querySelector<HTMLElement>('#yours')!;
 const aim = document.querySelector<HTMLElement>('#aim')!;
 document.documentElement.lang = language;
@@ -85,6 +86,8 @@ function start(picture: Picture): void {
     // Now it wants to be put somewhere.
     if (mouse && 'take' in deed) void lookAround();
   });
+  // Back from there, Enter is for talking again.
+  credit.addEventListener('click', () => (document.activeElement as HTMLElement | null)?.blur());
   let talked = false;
   const field = new TalkField(document.querySelector<HTMLFormElement>('#talk')!, (words) => {
     you.says(words);
@@ -100,10 +103,12 @@ function start(picture: Picture): void {
     }
     // From behind, neither would be before the dot any more. And the keys are taken.
     if (you.decorating) return;
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !(e.target instanceof HTMLAnchorElement)) {
       // Or the field would be sent at once.
       e.preventDefault();
       you.letGo();
+      // Google Analytics (index.html) takes note of forms. Whoever talks is told that it goes nowhere, so from here on it hears nothing at all.
+      Object.assign(window, { 'ga-disable-G-TL9N5ZKRN2': true });
       field.open = true;
     }
     if (e.code === 'KeyV') picture.outside.on = !picture.outside.on;
@@ -151,7 +156,7 @@ function start(picture: Picture): void {
     if (catalogue.open !== you.decorating) catalogue.open = you.decorating;
     if (catalogue.open) catalogue.show(sim.things.sideOf(sim.you), sim.things.finishes, free());
     aim.hidden = !you.decorating || free();
-    hint.hidden = you.decorating || field.open || !free();
+    hint.hidden = credit.hidden = you.decorating || field.open || !free();
     if (field.open) field.show(sim.inEarshot.length > 0);
     const yourLine = sim.body.saying ?? '';
     yourWords.hidden = !yourLine;

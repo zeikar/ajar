@@ -17,7 +17,7 @@ What you see through a door is the real place, drawn live. You walk through with
 - **Run faster and faster.** A neon city at night, and a road through it that never ends.
 - **Have a home.** It is high up in the city that you see from the plaza. Do it up with furniture out of a catalogue and other walls and floors. It all stays where you put it, also for your next visit in the same browser.
 - **Take the car.** A small open one stands on your terrace, and drives through every door like you.
-- **Talk to whoever lives on the plaza.** They stroll about, wave when you come near, go through the first two doors too, and have a word for you when they saw you go in at one. Nobody plays them: they follow a small script, and all their answers are written beforehand and picked by what your words seem to be about. What you type is sent nowhere.
+- **Talk to whoever lives on the plaza.** They stroll about, wave when you come near, go through the first two doors too, and have a word for you when they saw you go in at one. Nobody plays them: they follow a small script, and all their answers are written beforehand and picked by what your words seem to be about. What you type is sent nowhere. The site counts visits with Google Analytics, but not from the moment you start to talk, and a copy you run yourself never does.
 
 It is an early prototype, out to answer one question: does walking through a door feel like going somewhere? [`VISION.md`](VISION.md) says what this is for and where it is going.
 
