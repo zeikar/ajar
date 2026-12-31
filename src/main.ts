@@ -52,8 +52,15 @@ else hint.textContent = text.noWebgl;
 function start(picture: Picture): void {
   const look = document.createElement('strong');
   look.textContent = text.look;
-  // VISION.md: hard to tell, never lied about.
-  hint.append(look, text.keys, document.createElement('br'), text.you, document.createElement('br'), text.yours, document.createElement('br'), text.road, document.createElement('br'), text.someone);
+  // One may be plugged in later.
+  const mouse = matchMedia('(any-pointer: fine)');
+  const tell = (): void => {
+    if (!mouse.matches) return hint.replaceChildren(text.noMouse);
+    // The last one is for VISION.md: hard to tell, never lied about.
+    hint.replaceChildren(look, text.keys, document.createElement('br'), text.you, document.createElement('br'), text.yours, document.createElement('br'), text.road, document.createElement('br'), text.someone);
+  };
+  mouse.addEventListener('change', tell);
+  tell();
 
   const free = (): boolean => document.pointerLockElement !== canvas;
   async function lookAround(): Promise<void> {

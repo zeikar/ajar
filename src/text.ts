@@ -104,6 +104,7 @@ const en = {
     rack: 'sail on its spar',
     tools: 'tool board',
   } as Record<string, string>,
+  noMouse: 'Ajar needs a keyboard and a mouse. Open it on a computer to walk about.',
   noWebgl: "This browser can't draw in 3D (WebGL 2). Try another one, or turn on hardware acceleration.",
 };
 
@@ -207,6 +208,7 @@ const ko: typeof en = {
     rack: '접어 둔 돛',
     tools: '공구판',
   },
+  noMouse: '키보드와 마우스가 있어야 걸어 다닐 수 있어요. 컴퓨터에서 열어 주세요.',
   noWebgl: '이 브라우저에서는 3D(WebGL 2)를 그릴 수 없어요. 다른 브라우저를 쓰거나 하드웨어 가속을 켜 보세요.',
 };
 
