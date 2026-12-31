@@ -41,7 +41,6 @@ export class Sound implements View {
   private readonly context = new AudioContext();
   private readonly out = this.context.createGain();
   private readonly rooms: Record<World['name'], Room> = { plaza: this.room(), low: this.room(), neon: this.room(), home: this.room() };
-  private readonly water = this.context.createGain();
   /** The air in your ears. */
   private readonly wind = this.context.createGain();
   /** The car that you sit in. */
@@ -55,14 +54,11 @@ export class Sound implements View {
     this.out.gain.value = 0;
     this.out.gain.setTargetAtTime(0.9, this.context.currentTime + 0.1, 0.8);
     this.out.connect(this.context.destination);
-    this.water.gain.value = 0;
-    this.water.connect(this.rooms.plaza.loud);
     this.wind.gain.value = 0;
     this.wind.connect(this.out);
     this.motor.gain.value = 0;
     this.motor.connect(this.out);
     for (const [name, { loud }] of Object.entries(this.rooms)) void this.loop(name, loud);
-    void this.loop('water', this.water);
     void this.loop('wind', this.wind);
     void this.loop('motor', this.motor).then((hum) => (this.hum = hum));
     for (const hit of Object.keys(SPLIT) as Hit[]) void this.load(hit).then((b) => b && this.hits.set(hit, b));
@@ -91,13 +87,6 @@ export class Sound implements View {
         this.tune(this.rooms[next.world.name], Math.sqrt(far / 2) * ajar * near, far * ajar * near, to * (1 - far));
       }
     }
-    const plaza = sim.worlds.find((w) => w.name === 'plaza')!;
-    const way = ways.find((w) => w.world === plaza);
-    const { at } = way ? carry(way, eye) : eye;
-    const far = Math.min(
-      ...plaza.solids.filter((b) => b.of === 'pool').map(({ min, max }) => Math.hypot(Math.max(min[0] - at[0], 0, at[0] - max[0]), Math.max(min[2] - at[2], 0, at[2] - max[2]))),
-    );
-    this.set(this.water.gain, 0.9 / (1 + (far / 2.2) ** 2));
 
     this.set(this.wind.gain, 1.1 * gait.wind ** 1.3);
 
