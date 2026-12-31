@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">
+<title>How Ajar is meant to fit together</title>
+<rect width="1200" height="640" rx="20" fill="#101a33"/>
+<defs><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9cc4ee"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffcf87"/></marker></defs>
+<path d="M30 560V46a16 16 0 0 1 16 -16h258a16 16 0 0 1 16 16V560z" fill="#18264a" stroke="#9cc4ee" stroke-width="3"/>
+<text x="175" y="76" font-size="23" font-weight="700" fill="#9cc4ee">Who is in a body</text>
+<text x="175" y="105" font-size="17" fill="#c3cde2">They all want and sense alike</text>
+<rect x="45" y="132" width="260" height="66" rx="10" fill="#9cc4ee"/>
+<text x="175" y="171" font-size="17" font-weight="600" fill="#101a33">You, at a keyboard</text>
+<rect x="45" y="215" width="260" height="66" rx="10" fill="#9cc4ee"/>
+<text x="175" y="254" font-size="17" font-weight="600" fill="#101a33">A scripted resident</text>
+<rect x="45" y="298" width="260" height="66" rx="10" fill="none" stroke="#9cc4ee" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="175" y="337" font-size="17" fill="#eef2fb">AI agents</text>
+<rect x="45" y="381" width="260" height="66" rx="10" fill="none" stroke="#9cc4ee" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="175" y="420" font-size="17" fill="#eef2fb">Friends, over the network</text>
+<rect x="45" y="464" width="260" height="66" rx="10" fill="none" stroke="#9cc4ee" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="175" y="503" font-size="17" fill="#eef2fb">You, with a headset on</text>
+<path d="M455 560V46a16 16 0 0 1 16 -16h258a16 16 0 0 1 16 16V560z" fill="#18264a" stroke="#ffcf87" stroke-width="3"/>
+<text x="600" y="76" font-size="23" font-weight="700" fill="#ffcf87">The simulation</text>
+<text x="600" y="105" font-size="17" fill="#c3cde2">Knows only what is true</text>
+<rect x="470" y="132" width="260" height="66" rx="10" fill="#ffcf87"/>
+<text x="600" y="171" font-size="17" font-weight="600" fill="#101a33">Bodies, doors and things</text>
+<rect x="470" y="215" width="260" height="66" rx="10" fill="#ffcf87"/>
+<text x="600" y="254" font-size="17" font-weight="600" fill="#101a33">Our worlds and their rules</text>
+<rect x="470" y="298" width="260" height="66" rx="10" fill="none" stroke="#ffcf87" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="600" y="337" font-size="17" fill="#eef2fb">Worlds other people make</text>
+<rect x="470" y="381" width="260" height="66" rx="10" fill="none" stroke="#ffcf87" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="600" y="420" font-size="17" fill="#eef2fb">Homes you can visit</text>
+<rect x="470" y="464" width="260" height="66" rx="10" fill="none" stroke="#ffcf87" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="600" y="503" font-size="17" fill="#eef2fb">A server everybody shares</text>
+<path d="M880 560V46a16 16 0 0 1 16 -16h258a16 16 0 0 1 16 16V560z" fill="#18264a" stroke="#ff9ad5" stroke-width="3"/>
+<text x="1025" y="76" font-size="23" font-weight="700" fill="#ff9ad5">What you see and hear</text>
+<text x="1025" y="105" font-size="17" fill="#c3cde2">Can be swapped at will</text>
+<rect x="895" y="132" width="260" height="66" rx="10" fill="#ff9ad5"/>
+<text x="1025" y="171" font-size="17" font-weight="600" fill="#101a33">Three.js draws it</text>
+<rect x="895" y="215" width="260" height="66" rx="10" fill="#ff9ad5"/>
+<text x="1025" y="254" font-size="17" font-weight="600" fill="#101a33">Sound</text>
+<rect x="895" y="298" width="260" height="66" rx="10" fill="none" stroke="#ff9ad5" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="1025" y="337" font-size="17" fill="#eef2fb">A headset</text>
+<rect x="895" y="381" width="260" height="66" rx="10" fill="none" stroke="#ff9ad5" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="1025" y="420" font-size="17" fill="#eef2fb">World model: paints it</text>
+<rect x="895" y="464" width="260" height="66" rx="10" fill="none" stroke="#ff9ad5" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="1025" y="503" font-size="17" fill="#eef2fb">World model: builds places</text>
+<path d="M330 240H445" stroke="#9cc4ee" stroke-width="3" marker-end="url(#b)"/><text x="387.5" y="224" font-size="18" fill="#eef2fb">intent</text>
+<path d="M445 330H330" stroke="#ffcf87" stroke-width="3" marker-end="url(#g)"/><text x="387.5" y="314" font-size="18" fill="#eef2fb">senses</text>
+<path d="M755 285H870" stroke="#ffcf87" stroke-width="3" marker-end="url(#g)"/><text x="812.5" y="269" font-size="18" fill="#eef2fb">what is true</text>
+<g font-size="18" fill="#eef2fb" text-anchor="start"><rect x="452" y="587" width="34" height="22" rx="5" fill="#eef2fb"/><text x="496" y="604">built</text><rect x="596" y="587" width="34" height="22" rx="5" fill="none" stroke="#eef2fb" stroke-width="2" stroke-dasharray="6 5"/><text x="640" y="604">still to come</text></g>
+</svg>

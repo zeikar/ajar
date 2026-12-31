@@ -4,7 +4,7 @@
 
 > A plaza of doors in the browser. Each one stands a little open, and behind each is a world with its own rules. You walk through.
 
-The long-term dream is the virtual universe from a certain movie: one place that holds every other place, where you can be anyone and go anywhere, and where people are known for what they are good at. It starts with a door, because going through one is the smallest piece of that universe that still feels like it.
+The long-term dream is the OASIS of *Ready Player One*: one place that holds every other place, where you can be anyone and go anywhere, one day with a headset on, and where people are known for what they are good at. It starts with a door, because going through one is the smallest piece of that universe that still feels like it.
 
 ## The question this version answers
 
@@ -101,7 +101,7 @@ Stylised realism: light, reflections and materials as in life, shapes simpler an
 - **A door never lies.** What you see through the gap is the real place, drawn live, not a picture of it.
 - **Every place has an address.** A link puts a friend in front of the same door. No install, no account.
 - **Worlds don't know about each other.** Each knows only its own rules and where its door stands, so one can be added or thrown away without touching the rest.
-- **Our own worlds only.** Nothing is copied from the movie, the book or anyone's game: no names, characters or places.
+- **Nothing borrowed.** The dream comes from a film, but nothing in the game is copied from it, its book or anyone's game: no names, characters or places.
 
 ## How it grows
 
@@ -131,4 +131,4 @@ A painted picture can be tried at any point after step 1, since it changes nothi
 
 Each of these is asked about again when its step comes.
 
-VR, Unity, multiplayer, more bodies than the one, accounts, an economy, quests, chat between people, a world editor, world models, an AI that thinks for whoever lives on the plaza. The two seams are there for the models; the models themselves wait. The browser is for finding out quickly whether the door works. A headset can come later without leaving it, through WebXR, so distances are in real metres from the first day.
+VR, Unity, multiplayer, more bodies than the one, accounts, an economy, quests, chat between people, a world editor, world models, an AI that thinks for whoever lives on the plaza. The two seams are there for the models; the models themselves wait. The browser is for finding out quickly whether the door works. A headset can come later without leaving it, through WebXR, so distances are in real metres from the first day. It is part of the dream, and which step it belongs to isn't decided.
