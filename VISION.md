@@ -70,6 +70,7 @@ For any of them to fit:
 
 - **The world is true without a picture.** Whether you can stand somewhere is never read off the screen.
 - **A picture is given everything it could need:** what is true now, where the eye is, what the body is trying to do, and a few sentences on what the world looks like. Three.js ignores the sentences. A model won't.
+- **What you turn back to looks the same.** A painted house keeps its windows when you look away and back, or the door has lied. Until a model can do that, Paint stays behind one door, in a place where looks are meant to shift.
 
 ### Anyone can be in a body
 
@@ -125,7 +126,7 @@ Step 8 is where this becomes the dream rather than a toy. Most visitors will com
 
 Until step 8 it may cost no more than 20 dollars a month, as a limit that shuts the AI off and not as a hope. Whoever lives here then goes on by its script.
 
-A painted picture can be tried at any point after step 1, since it changes nothing else.
+A painted picture can be tried at any point after step 1, since it changes nothing else. It isn't for visitors yet: in January 2027 a model that repaints live video costs about [a cent a second](https://docs.platform.decart.ai/getting-started/pricing), so 20 dollars a month would last 33 minutes for everybody together. Look again when one runs on the visitor's own computer, or costs far less.
 
 ## Not yet
 
